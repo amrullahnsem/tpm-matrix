@@ -23,13 +23,13 @@ from xml.sax.saxutils import escape
 from .scoring import CompetencyScore, GapStatus, assess_gap
 
 # --- palette ---------------------------------------------------------------
-INK = "#1f2933"
-MUTED = "#7b8794"
-GRID = "#dfe3e8"
-CURRENT_FILL = "rgba(31,111,235,0.22)"
-CURRENT_STROKE = "#1f6feb"
-REQUIRED_FILL = "rgba(240,180,41,0.16)"
-REQUIRED_STROKE = "#b8860b"
+INK = "#1b2026"
+MUTED = "#6c7480"
+GRID = "#dedad3"
+CURRENT_FILL = "rgba(232,89,12,0.20)"
+CURRENT_STROKE = "#e8590c"
+REQUIRED_FILL = "rgba(29,36,44,0.06)"
+REQUIRED_STROKE = "#2a333d"
 UNASSESSED_STROKE = "#9aa5b1"
 RING_LABELS = ("0", "20", "40", "60", "80", "100")
 

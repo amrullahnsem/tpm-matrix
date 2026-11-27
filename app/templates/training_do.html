@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% block title %}{{ assignment.title }} &middot; Training{% endblock %}
+
+{% block content %}
+{% set passed = assignment.status == 'passed' %}
+{% set failed = assignment.status == 'failed' %}
+{% set answers = answers if answers is defined and answers else {} %}
+
+<section class="hero" style="padding:20px 24px;">
+  <span class="eyebrow">{{ icon('graduation', 14) }} Training &middot; {{ assignment.competency_name }}</span>
+  <h1 style="font-size:28px;">{{ assignment.title }}</h1>
+  <p>
+    {{ 'Quiz' if assignment.kind == 'quiz' else 'Read and confirm' }}
+    {% if assignment.kind == 'quiz' %}&middot; {{ exercise.questions|length }} question{{ 's' if exercise.questions|length != 1 }} &middot; pass mark {{ assignment.pass_mark }}%{% endif %}
+    {% if assignment.due_date %}&middot; due {{ assignment.due_date }}{% endif %}
+    {% if assignment.assigned_by %}&middot; set by {{ assignment.assigned_by }}{% endif %}
+  </p>
+</section>
+
+{% if error %}<div class="alert error"><span>{{ error }}</span></div>{% endif %}
+
+{% if passed %}
+<div class="card verdict-card ok">
+  <span style="color:var(--ok);">{{ icon('shield', 28) }}</span>
+  <div>
+    <h3>{{ 'Well done. Exercise completed.' if just_submitted else 'Completed' }}{% if assignment.kind == 'quiz' %} Score: {{ assignment.score }}%{% endif %}</h3>
+    <p>Finished on {{ assignment.completed_at }}{% if assignment.attempts > 1 %} after {{ assignment.attempts }} tries{% endif %}.
+       It now shows in the training history, and the supervisor has been asked to confirm the new skill level.</p>
+    <p style="margin-top:10px;" class="btn-row">
+      <a class="btn" href="/tasks">{{ icon('check', 15) }} Back to My Tasks</a>
+      <a class="btn sec" href="/employee/{{ assignment.employee_id }}">{{ icon('chart', 15) }} See {{ 'my' if is_owner else 'the' }} profile</a>
+    </p>
+  </div>
+</div>
+{% elif failed %}
+<div class="card verdict-card gap">
+  <span style="color:var(--bad);">{{ icon('alert', 28) }}</span>
+  <div>
+    <h3>Not passed yet. Score: {{ assignment.score }}%</h3>
+    <p>You need {{ assignment.pass_mark }}% to pass. {% if is_owner %}Read the questions again and have another try below.{% endif %}</p>
+  </div>
+</div>
+{% endif %}
+
+{% if review %}
+<div class="card">
+  <h3>Your answers</h3>
+  {% for r in review %}
+  <div style="display:flex; gap:10px; padding:6px 0; align-items:flex-start;">
+    <span style="color:var(--{{ 'ok' if r.correct else 'bad' }}); flex-shrink:0;">{{ icon('check' if r.correct else 'alert', 18) }}</span>
+    <span>{{ r.position }}. {{ r.question }} <strong style="color:var(--{{ 'ok' if r.correct else 'bad' }});">{{ 'Correct' if r.correct else 'Not correct' }}</strong></span>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if not is_owner and not passed %}
+<p class="note">This is a preview. Only <strong>{{ assignment.employee_name }}</strong> can complete this exercise, from their own My Tasks.</p>
+{% endif %}
+
+{% if not passed %}
+<form method="post" action="/training/{{ assignment.id }}/submit">
+  {% if exercise.instructions %}
+  <div class="card">
+    <h3>{{ 'Before you start' if assignment.kind == 'quiz' else 'What to read or do' }}</h3>
+    <div style="white-space:pre-wrap; font-size:15px;">{{ exercise.instructions }}</div>
+  </div>
+  {% endif %}
+
+  {% if assignment.kind == 'quiz' %}
+  {% for q in exercise.questions %}
+  <div class="card">
+    <h3 style="font-family:var(--font); font-size:16px;">{{ q.position }}. {{ q.question }}</h3>
+    <div class="opts">
+      {% for letter, text in q.options %}
+      <label class="opt">
+        <input type="radio" name="answer_{{ q.id }}" value="{{ letter }}" {% if answers.get(q.id) == letter %}checked{% endif %} {% if not is_owner %}disabled{% endif %}>
+        <span><b>{{ letter|upper }}</b> {{ text }}</span>
+      </label>
+      {% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+  {% else %}
+  <div class="card">
+    <label class="opt">
+      <input type="checkbox" name="confirmed" value="1" {% if not is_owner %}disabled{% endif %}>
+      <span>I have read and understood this.</span>
+    </label>
+  </div>
+  {% endif %}
+
+  {% if is_owner %}
+  <div class="live">
+    <div class="sub" style="font-size:13.5px; color:#fff;">
+      {% if assignment.kind == 'quiz' %}Answer every question, then submit. You can try again if you do not pass.
+      {% else %}Tick the box when you have read it, then mark it as completed.{% endif %}
+    </div>
+    <div style="margin-left:auto; display:flex; gap:10px;">
+      <a class="btn sec" href="/tasks">Later</a>
+      <button class="btn" type="submit">{{ icon('check', 15) }} {{ 'Submit answers' if assignment.kind == 'quiz' else 'Mark as completed' }}</button>
+    </div>
+  </div>
+  {% endif %}
+</form>
+{% endif %}
+{% endblock %}

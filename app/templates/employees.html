@@ -1,36 +1,138 @@
 {% extends "base.html" %}
-{% block title %}Employees &middot; Hume TPM Competency{% endblock %}
+{% block title %}{{ 'My Team' if view == 'team' else 'Personnel' }} &middot; Hume Cement TPM Competency{% endblock %}
+
+{% block hero %}
+<section class="hero">
+  <svg class="hero-art" viewBox="0 0 420 160" preserveAspectRatio="xMaxYMax meet" fill="currentColor" aria-hidden="true">
+    <rect x="20" y="60" width="34" height="100" rx="4"/><rect x="60" y="44" width="34" height="116" rx="4"/><rect x="100" y="60" width="34" height="100" rx="4"/>
+    <rect x="160" y="8" width="56" height="152"/><path d="M166 22h44l-8 16h-28z M166 52h44l-8 16h-28z M166 82h44l-8 16h-28z" fill-opacity=".5"/>
+    <path d="M216 120l190 22v10l-190-20z"/><rect x="380" y="20" width="12" height="140"/>
+  </svg>
+  {% if view == 'team' %}
+  <span class="eyebrow">{{ icon('users', 14) }} My Team</span>
+  <h1>Welcome, {{ session_user.display_name or session_user.username }}</h1>
+  <p>
+    {% if counts.due %}<strong>{{ counts.due }} of your {{ rows|length }} staff {{ 'is' if counts.due == 1 else 'are' }} due for an assessment.</strong> Start with the people at the top of the list.
+    {% elif counts.gap %}Everyone has been assessed. <strong>{{ counts.gap }} {{ 'person has' if counts.gap == 1 else 'people have' }} skill gaps</strong> that need training.
+    {% else %}Everyone on your team is assessed and meets their requirements.{% endif %}
+  </p>
+  {% else %}
+  <span class="eyebrow">{{ icon('factory', 14) }} Plant Personnel Directory</span>
+  <h1>{{ selected_dept or 'Whole Plant' }}</h1>
+  <p>Assess, track and close skill gaps across the plant, from the crusher to the kiln, cement mill and packing plant.</p>
+  {% endif %}
+  <div class="kpis">
+    <div class="kpi"><div class="v">{{ rows|length }}</div><div class="k">{{ 'People in my team' if view == 'team' else 'People listed' }}</div></div>
+    <div class="kpi {{ 'hot' if counts.due }}"><div class="v">{{ counts.due }}</div><div class="k">Due for assessment {{ tip('Never assessed, or last assessed more than 6 months ago.') }}</div></div>
+    <div class="kpi"><div class="v">{{ counts.gap }}</div><div class="k">Have skill gaps {{ tip('At least one skill is rated below what the job requires.') }}</div></div>
+    <div class="kpi"><div class="v">{{ counts.ok }}</div><div class="k">All good {{ tip('Every required skill has been checked and meets the requirement.') }}</div></div>
+  </div>
+</section>
+{% endblock %}
+
 {% block content %}
-<h2>Crusher Division &mdash; Maintenance Employees</h2>
+{% set role = role_of(session_user) %}
+<div class="toolbar">
+  <div class="btn-row" style="align-items:center;">
+    {% if has_team %}
+    <div class="seg" role="tablist" aria-label="Which people to show">
+      <a href="/?view=team" class="{{ 'on' if view == 'team' }}">{{ icon('users', 14) }} My team</a>
+      <a href="/?view=all" class="{{ 'on' if view == 'all' }}">{{ icon('factory', 14) }} Whole plant</a>
+    </div>
+    {% else %}
+    <h2>{{ selected_dept or 'All Departments' }}</h2>
+    {% endif %}
+  </div>
+  <div class="btn-row" style="align-items:center;">
+    {% if view == 'all' %}
+    <form method="get" action="/" style="margin:0; display:flex; align-items:center; gap:8px;">
+      <input type="hidden" name="view" value="all">
+      <label for="dept" style="display:inline-flex; align-items:center; gap:6px; color:var(--muted);">{{ icon('search', 15) }}</label>
+      <select id="dept" name="dept" onchange="this.form.submit()" style="font-weight:600; min-width:230px;">
+        <option value="">All Configured Departments</option>
+        {% for d in departments %}
+        <option value="{{ d }}" {% if selected_dept == d %}selected{% endif %}>{{ d }}</option>
+        {% endfor %}
+      </select>
+    </form>
+    {% endif %}
+    {% if role == 'admin' %}
+    <a href="/admin/employees" class="btn sec">{{ icon('settings', 15) }} Manage Employee Setup</a>
+    {% endif %}
+  </div>
+</div>
+
 <div class="card">
+  {% if rows %}
+  <div class="table-wrap">
   <table>
     <thead>
       <tr>
-        <th>Emp. No.</th><th>Name</th><th>Position</th><th>Department</th>
-        <th>Supervisor</th><th class="num">Exp.</th><th>Actions</th>
+        <th>Employee</th>
+        <th>Status {{ tip('What needs doing next for this person. People who need attention are listed first.') }}</th>
+        <th>Overall score {{ tip('Total rating divided by the maximum possible, for the skills checked so far.') }}</th>
+        <th>Skills checked {{ tip('How many of the skills on this person\'s list have been rated.') }}</th>
+        <th>Last assessed</th>
+        <th style="text-align:right">What to do</th>
       </tr>
     </thead>
     <tbody>
-      {% for e in employees %}
+      {% for r in rows %}
+      {% set e = r.employee %}
+      {% set parts = e.full_name.split() %}
       <tr>
-        <td>{{ e.employee_number }}</td>
-        <td><a href="/employee/{{ e.id }}"><strong>{{ e.full_name }}</strong></a></td>
-        <td>{{ e.position_title }}</td>
-        <td>{{ e.department }}</td>
-        <td>{{ e.supervisor or '-' }}</td>
-        <td class="num">{{ e.years_of_experience if e.years_of_experience is not none else '-' }}y</td>
         <td>
-          <a class="btn sec" href="/employee/{{ e.id }}">Dashboard</a>
-          <a class="btn" href="/assess/{{ e.id }}">Assess</a>
+          <div class="person">
+            <span class="avatar">{{ parts[0][:1] }}{{ parts[-1][:1] if parts|length > 1 else '' }}</span>
+            <span>
+              <a href="/employee/{{ e.id }}">{{ e.full_name }}</a>
+              <small>{{ e.employee_number }} &middot; {{ e.position_title }} &middot; {{ e.department }}</small>
+            </span>
+          </div>
+        </td>
+        <td>
+          <span class="status {{ r.status }}">
+            {{ icon('clipboard' if r.status == 'due' else 'alert' if r.status == 'gap' else 'search' if r.status == 'partial' else 'check', 14) }}
+            {{ r.status_label }}
+          </span>
+        </td>
+        <td>
+          {% if r.assessed %}
+          <div class="mini">
+            <div class="bar"><i class="{{ 'low' if r.percentage < 60 else 'mid' if r.percentage < 80 else 'high' }}" style="width:{{ r.percentage }}%"></i></div>
+            <b>{{ '%.0f'|format(r.percentage) }}%</b>
+          </div>
+          {% else %}<span style="color:var(--muted);">No score yet</span>{% endif %}
+        </td>
+        <td class="num" style="text-align:left;">{{ r.assessed }} of {{ r.total }}</td>
+        <td>{{ r.last_date or ('Never' if not r.assessed else 'No date recorded') }}</td>
+        <td style="text-align:right">
+          <div class="btn-row" style="justify-content:flex-end;">
+            {% if r.status in ('due', 'partial') %}
+            <a class="btn sm" href="/assess/{{ e.id }}">{{ icon('clipboard', 14) }} Assess now</a>
+            <a class="btn sec sm" href="/employee/{{ e.id }}">{{ icon('chart', 14) }} Profile</a>
+            {% else %}
+            <a class="btn sm" href="/employee/{{ e.id }}">{{ icon('chart', 14) }} {{ 'See gaps' if r.status == 'gap' else 'Profile' }}</a>
+            <a class="btn sec sm" href="/assess/{{ e.id }}">{{ icon('clipboard', 14) }} Assess</a>
+            {% endif %}
+          </div>
         </td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
+  </div>
+  {% else %}
+  <div style="padding:36px; text-align:center; color:var(--muted);">
+    <div style="color:var(--brand); margin-bottom:8px;">{{ icon('users', 34) }}</div>
+    <p style="margin:0 0 6px; font-weight:700; font-size:16px; color:var(--ink);">No personnel recorded for this department.</p>
+    <p style="margin:0 0 14px; font-size:13px;">Choose another department above{% if role == 'admin' %}, or add people in Plant Setup{% endif %}.</p>
+    {% if role == 'admin' %}<a href="/admin/employees" class="btn">{{ icon('plus', 15) }} Add people</a>{% endif %}
+  </div>
+  {% endif %}
 </div>
 <p class="note">
-  Generated {{ today }}. Competency ratings are scored 0&ndash;5 against the requirement for
-  each employee's position; a competency that has never been assessed is reported as
-  <em>Not assessed</em> and is not counted as zero.
+  Skills are rated 0&ndash;5 against what each person's job requires. A skill that has never been
+  checked is shown as <em>Not checked yet</em>. It is not counted as zero.
 </p>
 {% endblock %}

@@ -1,0 +1,883 @@
+{% extends "base.html" %}
+{% block title %}{{ 'IT / System' if section == 'system' else 'Plant Setup' }} &middot; Hume Cement TPM Competency{% endblock %}
+
+{% block content %}
+{% if section == 'system' %}
+<section class="hero">
+  <span class="eyebrow">{{ icon('settings', 14) }} IT / System &middot; for IT administrators</span>
+  <h1>EFLOW System Administration</h1>
+  <p>Sign-in settings, backups and server setup. People and training are under <a href="/admin">Plant Setup</a>.</p>
+</section>
+{% else %}
+<section class="hero">
+  <span class="eyebrow">{{ icon('factory', 14) }} Plant Setup &middot; for the TPM coordinator</span>
+  <h1>People, Departments &amp; Training</h1>
+  <p>Set up in order: departments, then job positions, then people.</p>
+</section>
+{% endif %}
+
+{% if message %}
+<div class="alert success">
+  <span><strong>Notice:</strong> {{ message }}</span>
+  <span style="cursor:pointer;" onclick="this.parentElement.remove();">&times;</span>
+</div>
+{% endif %}
+
+{% if error %}
+<div class="alert error">
+  <span><strong>Error:</strong> {{ error }}</span>
+  <span style="cursor:pointer;" onclick="this.parentElement.remove();">&times;</span>
+</div>
+{% endif %}
+
+{% if section == 'system' %}
+<!-- System status at a glance -->
+<div class="card sysrow">
+  <div>
+    <small>Sign-in (Active Directory)</small>
+    <b><i class="dot {{ 'ok' if ldap_status.status == 'connected' else 'bad' }}"></i>{{ ldap_status.status|capitalize }}</b>
+    <span>{{ ldap_status.host }}:{{ ldap_status.port }}{% if ldap_status.latency_ms %} &middot; {{ ldap_status.latency_ms }} ms{% endif %}</span>
+  </div>
+  <div>
+    <small>Database</small>
+    <b><i class="dot ok"></i>{{ db_info.engine_display }}</b>
+    <span title="{{ db_info.path }}">{{ db_info.filename }} &middot; {{ db_info.size_formatted }}</span>
+  </div>
+  <div>
+    <small>Data</small>
+    <b>{{ db_info.employees_count }} people</b>
+    <span>{{ db_info.assessments_count }} assessments &middot; {{ db_info.competencies_count }} skills</span>
+  </div>
+  <div>
+    <small>Server</small>
+    <b>{{ sys_info.host }}:{{ sys_info.port }}</b>
+    <span>Python {{ sys_info.python_version }} &middot; PID {{ sys_info.pid }}</span>
+  </div>
+</div>
+{% endif %}
+
+{% if section == 'plant' %}
+<!-- Setup checklist: where things stand and what still needs fixing -->
+<div class="card checklist">
+  <a class="step" href="/admin?tab=departments"><b>1</b><span><strong>{{ checklist.departments }}</strong> departments</span></a>
+  <span class="arrow">{{ icon('arrow-right', 16) }}</span>
+  <a class="step" href="/admin?tab=positions"><b>2</b><span><strong>{{ checklist.positions }}</strong> job positions</span></a>
+  <span class="arrow">{{ icon('arrow-right', 16) }}</span>
+  <a class="step" href="/admin?tab=employee-setup"><b>3</b><span><strong>{{ checklist.people }}</strong> people</span></a>
+  <div class="todo">
+    {% for w in checklist.warnings %}
+    <a href="/admin?tab={{ w.tab }}" class="warn">{{ icon('alert', 14) }} {{ w.text }}</a>
+    {% else %}
+    <span class="fine">{{ icon('check', 14) }} Setup is complete. Nothing needs fixing.</span>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<!-- Admin Section Tabs -->
+<div class="card">
+  <div class="tabs">
+    {% if section == 'plant' %}
+    <button class="tab-btn {{ 'active' if active_tab == 'departments' else '' }}" onclick="switchAdminTab('tab-departments')">{{ icon('factory', 15) }} 1. Departments</button>
+    <button class="tab-btn {{ 'active' if active_tab == 'positions' else '' }}" onclick="switchAdminTab('tab-positions')">{{ icon('target', 15) }} 2. Job Positions</button>
+    <button class="tab-btn {{ 'active' if active_tab == 'employee-setup' else '' }}" onclick="switchAdminTab('tab-employee-setup')">{{ icon('users', 15) }} 3. People</button>
+    <button class="tab-btn {{ 'active' if active_tab == 'training-setup' else '' }}" onclick="switchAdminTab('tab-training-setup')">{{ icon('graduation', 15) }} Training Setup &amp; Matrix</button>
+    {% else %}
+    {% set guide_tabs = ('windows', 'mysql', 'docker', 'linux') %}
+    <button class="tab-btn {{ 'active' if active_tab == 'ldap' else '' }}" onclick="switchAdminTab('tab-ldap')">{{ icon('lock', 15) }} Sign-in (Active Directory)</button>
+    <button class="tab-btn {{ 'active' if active_tab == 'actions' else '' }}" onclick="switchAdminTab('tab-actions')">{{ icon('database', 15) }} Backup &amp; maintenance</button>
+    <button class="tab-btn {{ 'active' if active_tab in guide_tabs else '' }}" onclick="switchAdminTab('tab-guides')">{{ icon('terminal', 15) }} Server setup guides</button>
+    {% endif %}
+  </div>
+
+  {% if section == 'plant' %}
+  <!-- TAB: EMPLOYEE SETUP (LDAP SYNCHRONIZED) -->
+  <div id="tab-employee-setup" class="tab-pane {{ 'active' if active_tab == 'employee-setup' else '' }}">
+    {% include "setup_people.html" %}
+
+    <details class="more" style="margin-top:22px;">
+      <summary>Active Directory tools (bulk include or exclude Hume accounts)</summary>
+      <div style="margin-top:12px;">
+    <div class="toolbar">
+      <div>
+        <h3 style="margin:0;">Employee Setup &mdash; Active Directory Synchronization</h3>
+        <p class="hint" style="margin:2px 0 0;">{{ setup_users|length if setup_users is defined else 0 }} accounts found in <code>hume.net</code>,
+          {{ setup_users|selectattr('is_active')|list|length if setup_users is defined else 0 }} included in the matrix.</p>
+      </div>
+      <form method="post" action="/admin/employees/sync" style="margin:0;">
+        <button type="submit" class="btn sec">&#x21bb; Synchronize with Active Directory</button>
+      </form>
+    </div>
+
+    <!-- Onboard / Include LDAP Employee Card -->
+    <div class="panel">
+      <h3 style="margin:0 0 10px;">&#10133; Include LDAP User into TPM Matrix</h3>
+      <p style="font-size:12px; color:var(--muted); margin:0 0 12px;">
+        Select an employee from the Hume Active Directory catalogue to configure their department and competency requirements.
+      </p>
+      <form method="post" action="/admin/employees/save" style="display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end;">
+        <div style="flex:1; min-width:220px;">
+          <label style="display:block;">LDAP User Account</label>
+          <select name="sam_account_name" required style="width:100%;">
+            <option value="">-- Choose LDAP User --</option>
+            {% for u in setup_users %}
+            <option value="{{ u.sAMAccountName }}">
+              {{ u.displayName }} ({{ u.sAMAccountName }}) &mdash; {{ u.employeeNumber }}
+              {% if u.is_active %}&check; [Already Included]{% else %}[Available]{% endif %}
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+        <div style="flex:1; min-width:200px;">
+          <label style="display:block;">Department</label>
+          <select name="department" required style="width:100%;">
+            {% for d in plant_departments %}
+            <option value="{{ d }}">{{ d }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div style="flex:1; min-width:200px;">
+          <label style="display:block;">Qualification Position</label>
+          <select name="position_id" required style="width:100%;">
+            {% for p in positions %}
+            <option value="{{ p.id }}">{{ p.title }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div style="width:130px;">
+          <label style="display:block;">Experience (yrs)</label>
+          <input type="number" name="years_of_experience" value="3" min="0" max="45" style="width:100%;">
+        </div>
+        <div style="display:flex; align-items:center; gap:6px; height:36px; padding:0 4px;">
+          <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+            <input type="checkbox" name="is_active" value="true" checked>
+            <span>Active in Matrix</span>
+          </label>
+        </div>
+        <div>
+          <button type="submit" class="btn">+ Save Configuration</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Employee Configuration Table -->
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+      <h3 style="margin:0; font-size:14px;">Configured Employees &amp; Department Assignments</h3>
+      <input type="text" id="emp-filter" onkeyup="filterSetupTable()" placeholder="Search employee name, username, ID or department..." style="width:320px;">
+    </div>
+
+    <table id="setup-table">
+      <thead>
+        <tr>
+          <th>Status</th>
+          <th>Emp. No.</th>
+          <th>Name (LDAP Identity)</th>
+          <th>AD Account</th>
+          <th>Assigned Department</th>
+          <th>Assigned Position</th>
+          <th>Supervisor</th>
+          <th class="num">Exp.</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for u in setup_users %}
+        <tr class="setup-row" data-name="{{ u.displayName|lower }}" data-user="{{ u.sAMAccountName|lower }}" data-dept="{{ u.department|lower }}" data-empno="{{ u.employeeNumber|lower }}">
+          <form method="post" action="/admin/employees/save">
+            <input type="hidden" name="sam_account_name" value="{{ u.sAMAccountName }}">
+            <td>
+              {% if u.is_active %}
+              <span class="pill ok">&#10004; Included</span>
+              {% else %}
+              <span class="pill un">&#9679; Excluded</span>
+              {% endif %}
+            </td>
+            <td><strong>{{ u.employeeNumber }}</strong></td>
+            <td>
+              <strong>{{ u.displayName }}</strong>
+              <div style="font-size:11px; color:var(--muted);">{{ u.mail }}</div>
+            </td>
+            <td><code>{{ u.sAMAccountName }}</code></td>
+            <td>
+              <select name="department" style="width:100%; max-width:210px;">
+                {% for d in plant_departments %}
+                <option value="{{ d }}" {% if u.department == d %}selected{% endif %}>{{ d }}</option>
+                {% endfor %}
+              </select>
+            </td>
+            <td>
+              <select name="position_id" style="width:100%; max-width:200px;">
+                {% for p in positions %}
+                <option value="{{ p.id }}" {% if u.position_id == p.id %}selected{% endif %}>{{ p.title }}</option>
+                {% endfor %}
+              </select>
+            </td>
+            <td>
+              <input type="text" name="supervisor" value="{{ u.supervisor or '' }}" style="width:130px;">
+            </td>
+            <td class="num">
+              <input type="number" name="years_of_experience" value="{{ u.years_of_experience }}" min="0" max="45" style="width:45px; text-align:right;">y
+            </td>
+            <td>
+              <div style="display:flex; align-items:center; gap:6px;">
+                <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;" title="Toggle active status in TPM matrix">
+                  <input type="checkbox" name="is_active" value="true" {% if u.is_active %}checked{% endif %}>
+                  <span style="font-size:11px;">Active</span>
+                </label>
+                <button type="submit" class="btn">Save</button>
+              </div>
+            </td>
+          </form>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+    </details>
+  </div>
+
+  <!-- TAB: DEPARTMENTS -->
+  <div id="tab-departments" class="tab-pane {{ 'active' if active_tab == 'departments' else '' }}">
+    {% include "setup_departments.html" %}
+  </div>
+
+  <!-- TAB: JOB POSITIONS -->
+  <div id="tab-positions" class="tab-pane {{ 'active' if active_tab == 'positions' else '' }}">
+    {% include "setup_positions.html" %}
+  </div>
+  {% endif %}
+  {% if section == 'system' %}
+  <!-- TAB: SIGN-IN (ACTIVE DIRECTORY) -->
+  <div id="tab-ldap" class="tab-pane {{ 'active' if active_tab == 'ldap' else '' }}">
+    <div class="grid two">
+      <form method="post" action="/admin/ldap/save" class="panel form-stack">
+        <h3>Connection settings</h3>
+        <label>Server name or IP
+          <input type="text" name="ldap_host" value="{{ config.LDAP_HOST }}" required>
+        </label>
+        <div class="grid two">
+          <label>Port
+            <input type="text" name="ldap_port" value="{{ config.LDAP_PORT }}" required>
+          </label>
+          <label>Domain name
+            <input type="text" name="ldap_domain" value="{{ config.LDAP_DOMAIN }}" required>
+          </label>
+        </div>
+        <label><span>Search base {{ tip('Where user accounts are looked up, for example DC=hume,DC=net.') }}</span>
+          <input type="text" name="ldap_base_dn" value="{{ config.LDAP_BASE_DN }}" required>
+        </label>
+        <label class="check">
+          <input type="checkbox" name="ldap_use_ssl" value="true" {% if config.LDAP_USE_SSL %}checked{% endif %}>
+          <span>Use encrypted connection (LDAPS, port 636)</span>
+        </label>
+        <details class="more" style="margin:0;">
+          <summary>Emergency local admin (used when Active Directory is down)</summary>
+          <div class="grid two" style="margin-top:10px;">
+            <label>Admin username
+              <input type="text" name="local_admin_user" value="{{ config.LOCAL_ADMIN_USER }}" required>
+            </label>
+            <label>Admin password
+              <input type="password" name="local_admin_password" value="{{ config.LOCAL_ADMIN_PASSWORD }}" required>
+            </label>
+          </div>
+        </details>
+        <button type="submit" class="btn">Save settings</button>
+      </form>
+
+      <div class="panel form-stack">
+        <h3>Test a login</h3>
+        <p class="hint" style="margin:0;">Try any Hume account to confirm sign-in works. Accepted: <code>username</code>, <code>username@hume.net</code> or <code>HUME\username</code>.</p>
+        <label>Username
+          <input type="text" id="test-username" placeholder="e.g. mohd.ali">
+        </label>
+        <label>Password
+          <input type="password" id="test-password">
+        </label>
+        <div class="btn-row">
+          <button type="button" class="btn sec" onclick="runCredentialTest()">Test this login</button>
+          <button type="button" class="btn sec" onclick="runLdapTest()" id="test-btn">&#x21bb; Check server connection</button>
+        </div>
+        <div id="test-result" style="display:none; padding:12px; border-radius:8px; font-size:13px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB: BACKUP & MAINTENANCE -->
+  <div id="tab-actions" class="tab-pane {{ 'active' if active_tab == 'actions' else '' }}">
+    <div class="action-list">
+      <div class="action">
+        <div><b>Download a database backup</b><span>Saves a copy of all people, assessments and training to your computer.</span></div>
+        <a href="/deployment/backup/db" class="btn">{{ icon('download', 15) }} Download backup</a>
+      </div>
+      <div class="action">
+        <div><b>Rebuild all reports</b><span>Re-creates the PDF and Excel reports in <code>data/reports/</code>.</span></div>
+        <form method="post" action="/deployment/actions/reports"><button type="submit" class="btn sec">Rebuild reports</button></form>
+      </div>
+      <div class="action">
+        <div><b>Update database structure</b><span>Safe to run any time. Adds missing tables and indexes after an upgrade.</span></div>
+        <form method="post" action="/deployment/actions/migrate"><button type="submit" class="btn sec">Run update</button></form>
+      </div>
+      <div class="action">
+        <div><b>Export MySQL script</b><span>For moving the data to a MySQL server with HeidiSQL.</span></div>
+        <a href="/deployment/download/mysql-script" class="btn sec">{{ icon('database', 15) }} Export script</a>
+      </div>
+      <div class="action">
+        <div><b>Operations Center</b><span>Full deployment guides and live server checks.</span></div>
+        <a href="/deployment" class="btn sec">{{ icon('gauge', 15) }} Open</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB: SERVER SETUP GUIDES -->
+  <div id="tab-guides" class="tab-pane {{ 'active' if active_tab in guide_tabs else '' }}">
+    <p class="hint" style="margin:0 0 12px;">Only needed when installing or moving the system. Open the guide that matches your server.</p>
+    <details class="more guide" {{ 'open' if active_tab == 'windows' else '' }}>
+      <summary>Windows Service (Hume Server)</summary>
+
+    <p class="hint" style="margin:8px 0 12px;"><strong>Recommended for Windows Server (Hume Cement network):</strong> Running as an auto-start background task ensures the application runs silently, boots with the operating system, and requires no user desktop session.</p>
+
+    <h4>Create Auto-Start Scheduled Task (Admin PowerShell)</h4>
+    <div class="code-box">
+      <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+      <pre># Run in Administrator PowerShell to create an auto-start background task:
+$Action = New-ScheduledTaskAction -Execute (Get-Command python.exe).Source -Argument "run.py --host 0.0.0.0 --port 8000 --workers 2" -WorkingDirectory "C:\eflow-tpm-matrix"
+$Trigger = New-ScheduledTaskTrigger -AtStartup
+$Principal = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -RunLevel Highest
+Register-ScheduledTask -TaskName "EflowTpmMatrix" -Action $Action -Trigger $Trigger -Principal $Principal
+
+# Start the task now
+Start-ScheduledTask -TaskName "EflowTpmMatrix"</pre>
+    </div>
+
+    <h4>Allow Port 8000 on Windows Firewall</h4>
+    <div class="code-box">
+      <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+      <pre>New-NetFirewallRule -DisplayName "Hume EFLOW TPM Matrix (Port 8000)" -Direction Inbound -LocalPort 8000 -Protocol TCP -Action Allow</pre>
+    </div>
+  
+    </details>
+    <details class="more guide" {{ 'open' if active_tab == 'mysql' else '' }}>
+      <summary>MySQL &amp; HeidiSQL</summary>
+
+    <p class="hint" style="margin:8px 0 12px;"><strong>MySQL / MariaDB Integration:</strong> Connect to a centralized MySQL database server on the Hume network with connection pooling and direct table inspection in <strong>HeidiSQL</strong> or <strong>DBeaver</strong>.</p>
+
+    <h4>Step 1: Create Database &amp; User in HeidiSQL</h4>
+    <div class="code-box">
+      <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+      <pre>CREATE DATABASE IF NOT EXISTS `tpm_matrix` 
+  DEFAULT CHARACTER SET utf8mb4 
+  DEFAULT COLLATE utf8mb4_unicode_ci;
+
+CREATE USER IF NOT EXISTS 'tpm_user'@'%' IDENTIFIED BY 'tpm_password';
+GRANT ALL PRIVILEGES ON `tpm_matrix`.* TO 'tpm_user'@'%';
+FLUSH PRIVILEGES;</pre>
+    </div>
+
+    <h4>Step 2: Run Automated Migration</h4>
+    <div class="code-box">
+      <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+      <pre>python seed\migrate_mysql.py</pre>
+    </div>
+  
+    </details>
+    <details class="more guide" {{ 'open' if active_tab == 'docker' else '' }}>
+      <summary>Docker / Container</summary>
+
+    <p class="hint" style="margin:8px 0 12px;"><strong>Docker Container Deployment:</strong> Self-contained container with MySQL service and automated health checks on <code>/healthz</code>.</p>
+    <div class="code-box">
+      <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+      <pre># Start application + MySQL container stack
+docker compose up -d --build
+
+# View container logs
+docker compose logs -f app</pre>
+    </div>
+  
+    </details>
+    <details class="more guide" {{ 'open' if active_tab == 'linux' else '' }}>
+      <summary>Linux VM</summary>
+
+    <p class="hint" style="margin:8px 0 12px;"><strong>Linux VM Deployment (Ubuntu/RHEL):</strong> Run behind Nginx reverse proxy using Gunicorn or Uvicorn workers and Systemd service supervisor.</p>
+    <div class="code-box">
+      <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+      <pre>sudo systemctl start eflow-tpm-matrix
+sudo systemctl enable eflow-tpm-matrix</pre>
+    </div>
+  
+    </details>
+  </div>
+
+  {% endif %}
+  {% if section == 'plant' %}
+  <!-- TAB: TRAINING SETUP & MANAGEMENT -->
+  <div id="tab-training-setup" class="tab-pane {{ 'active' if active_tab == 'training-setup' else '' }}">
+    {% set sched_count = training_records|selectattr('status', 'equalto', 'Scheduled')|list|length %}
+    {% set inprog_count = training_records|selectattr('status', 'equalto', 'In Progress')|list|length %}
+    {% set comp_count = training_records|selectattr('status', 'equalto', 'Completed')|list|length %}
+    <div class="toolbar">
+      <div>
+        <h3 style="margin:0;">Training</h3>
+        <p class="hint" style="margin:2px 0 0;">{{ sched_count }} scheduled &middot; {{ inprog_count }} in progress &middot; {{ comp_count }} completed &middot; {{ training_courses|length }} courses in the catalog</p>
+      </div>
+      <button type="button" class="btn sec" onclick="toggleAddCourseForm()">{{ icon('plus', 15) }} Add new course</button>
+    </div>
+
+    <!-- Section: Quick Schedule / Assign Training Form -->
+    <div class="panel">
+      <h3 style="font-size:14px; margin:0 0 12px; display:flex; align-items:center; gap:8px; color:var(--ink);">
+        {{ icon('clipboard', 15) }} Schedule / Assign Training to Personnel
+      </h3>
+      <form method="post" action="/admin/training/assign" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:12px; align-items:end;">
+        <div>
+          <label style="display:block;">1. Select Employee (Active Directory)</label>
+          <select name="employee_id" required style="width:100%;">
+            <option value="">-- Choose Employee --</option>
+            {% for emp in all_employees %}
+            <option value="{{ emp.id }}">{{ emp.full_name }} ({{ emp.employee_number }}) &middot; {{ emp.department }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div>
+          <label style="display:block;">2. Course Module (Catalog)</label>
+          <select id="schedule-course-select" onchange="onCatalogCourseChosen(this)" style="width:100%;">
+            <option value="">-- Select from Catalog or Custom --</option>
+            {% for course in training_courses %}
+            <option value="{{ course.title }}" data-provider="{{ course.provider or 'Internal EFLOW Training Academy' }}" data-title="{{ course.title }}">
+              [{{ course.course_code }}] {{ course.title }} ({{ course.duration_hours }}h)
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div>
+          <label style="display:block;">Course Title / Scope</label>
+          <input type="text" id="schedule-title-input" name="title" required placeholder="e.g. Autonomous Maintenance CIL" style="width:100%;">
+        </div>
+
+        <div>
+          <label style="display:block;">Training Provider</label>
+          <input type="text" id="schedule-provider-input" name="provider" placeholder="e.g. Malaysia TPM Institute" style="width:100%;">
+        </div>
+
+        <div>
+          <label style="display:block;">Scheduled / Target Date</label>
+          <input type="date" name="completion_date" value="{{ today }}" required style="width:100%;">
+        </div>
+
+        <div>
+          <label style="display:block;">Enrolment Status</label>
+          <select name="status" style="width:100%;">
+            <option value="Scheduled" selected>Scheduled</option>
+            <option value="In Progress">In Progress</option>
+            <option value="Completed">Completed</option>
+          </select>
+        </div>
+
+        <div>
+          <label style="display:block;">Reassessment Cycle</label>
+          <input type="text" name="reassessment_cycle" value="2026 Q4 Periodic Review" style="width:100%;">
+        </div>
+
+        <div>
+          <input type="hidden" name="redirect_url" value="/admin?tab=training-setup">
+          <button type="submit" class="btn" style="width:100%;">
+            ✓ Assign Training
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Collapsible Add Course Form -->
+    <div id="add-course-container" style="display:none; background:var(--ok-soft); border:1px solid var(--ok-soft); border-radius:8px; padding:16px; margin-bottom:24px;">
+      <h3 style="font-size:14px; margin:0 0 10px; color:var(--ok); display:flex; align-items:center; justify-content:space-between;">
+        <span>{{ icon('plus', 15) }} Create New Training Module in Catalog</span>
+        <button type="button" onclick="toggleAddCourseForm()" style="background:none; border:none; color:var(--ok); font-size:16px; cursor:pointer;">&times;</button>
+      </h3>
+      <form method="post" action="/admin/training/course/save" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:12px; align-items:end;">
+        <div>
+          <label style="display:block;">Course Code</label>
+          <input type="text" name="course_code" required placeholder="e.g. TRN-KILN-01" style="width:100%;">
+        </div>
+        <div style="grid-column: span 2;">
+          <label style="display:block;">Course Title</label>
+          <input type="text" name="title" required placeholder="e.g. Kiln Shell Scanner & Pyrometer Calibration" style="width:100%;">
+        </div>
+        <div>
+          <label style="display:block;">Linked TPM Competency</label>
+          <select name="competency_id" style="width:100%;">
+            <option value="">-- General / Multi-disciplinary --</option>
+            {% for comp in competencies %}
+            <option value="{{ comp.id }}">[{{ comp.code }}] {{ comp.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label style="display:block;">Plant Department</label>
+          <select name="department" style="width:100%;">
+            <option value="">All Gopeng Departments</option>
+            {% for dept in configured_departments %}
+            <option value="{{ dept }}">{{ dept }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label style="display:block;">Provider</label>
+          <input type="text" name="provider" placeholder="e.g. FLSmidth / Internal Academy" style="width:100%;">
+        </div>
+        <div>
+          <label style="display:block;">Duration (Hours)</label>
+          <input type="number" name="duration_hours" value="16" min="1" max="120" style="width:100%;">
+        </div>
+        <div>
+          <button type="submit" class="btn" style="background:var(--ok); width:100%;">Save Course to Catalog</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Section: Course Catalog Table (collapsed: only needed when adding or retiring courses) -->
+    <details class="more guide">
+      <summary>Course Catalog ({{ training_courses|length }} courses)</summary>
+      <div style="margin-top:12px;">
+    <div style="margin-bottom:28px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+        <h3 style="font-size:14px; margin:0; display:flex; align-items:center; gap:6px;">
+          {{ icon('book', 15) }} Gopeng Plant Course Catalog ({{ training_courses|length }} Modules)
+        </h3>
+        <div>
+          <input type="text" id="catalog-search" onkeyup="filterCourseCatalog()" placeholder="Search courses, codes, competencies..." style="width:260px;">
+        </div>
+      </div>
+      <div style="overflow-x:auto; border:1px solid var(--line); border-radius:6px;">
+        <table class="grid-table" id="catalog-table" style="margin:0; width:100%;">
+          <thead>
+            <tr style="background:var(--surface-3);">
+              <th style="padding:9px 12px; font-size:11.5px; width:110px;">Code</th>
+              <th style="padding:9px 12px; font-size:11.5px;">Module Title</th>
+              <th style="padding:9px 12px; font-size:11.5px;">Mapped Competency</th>
+              <th style="padding:9px 12px; font-size:11.5px;">Target Department</th>
+              <th style="padding:9px 12px; font-size:11.5px;">Provider</th>
+              <th style="padding:9px 12px; font-size:11.5px; width:70px; text-align:center;">Duration</th>
+              <th style="padding:9px 12px; font-size:11.5px; width:80px; text-align:center;">Status</th>
+              <th style="padding:9px 12px; font-size:11.5px; width:70px; text-align:center;">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for course in training_courses %}
+            <tr class="catalog-row" data-search="{{ course.course_code|lower }} {{ course.title|lower }} {{ (course.competency_name or '')|lower }} {{ (course.department or '')|lower }} {{ (course.provider or '')|lower }}">
+              <td style="padding:8px 12px; font-family:monospace; font-weight:700; color:var(--brand); font-size:12px;">{{ course.course_code }}</td>
+              <td style="padding:8px 12px; font-weight:600; font-size:12.5px; color:var(--ink);">{{ course.title }}</td>
+              <td style="padding:8px 12px; font-size:12px; color:var(--muted);">
+                {% if course.competency_name %}
+                  <span class="pill" style="background:var(--accent-soft); color:var(--accent); border:1px solid var(--accent-line); font-size:11px;">{{ course.competency_name }}</span>
+                {% else %}
+                  <span style="color:var(--line-strong); font-style:italic; font-size:11px;">Cross-disciplinary</span>
+                {% endif %}
+              </td>
+              <td style="padding:8px 12px; font-size:12px;">{{ course.department or 'All Departments' }}</td>
+              <td style="padding:8px 12px; font-size:12px; color:var(--ink);">{{ course.provider or 'Internal' }}</td>
+              <td style="padding:8px 12px; font-size:12px; text-align:center;">{{ course.duration_hours }}h</td>
+              <td style="padding:8px 12px; text-align:center;">
+                {% if course.is_active %}
+                  <span class="pill ok" style="font-size:10px;">Active</span>
+                {% else %}
+                  <span class="pill gap" style="font-size:10px;">Inactive</span>
+                {% endif %}
+              </td>
+              <td style="padding:8px 12px; text-align:center;">
+                {% if course.is_active %}
+                <form method="post" action="/admin/training/course/delete" style="margin:0;" onsubmit="return confirm('Deactivate course {{ course.course_code }}?');">
+                  <input type="hidden" name="course_id" value="{{ course.id }}">
+                  <button type="submit" style="background:none; border:none; color:var(--bad); cursor:pointer; text-decoration:underline;">Deactivate</button>
+                </form>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+      </div>
+    </details>
+
+    <!-- Section: Plant Training Schedules & Completion Log -->
+    <div>
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+        <h3 style="font-size:14px; margin:0; display:flex; align-items:center; gap:6px;">
+          {{ icon('clipboard', 15) }} Plant Personnel Training &amp; Completion Log ({{ training_records|length }} Records)
+        </h3>
+        <div>
+          <input type="text" id="log-search" onkeyup="filterTrainingLog()" placeholder="Filter by personnel, title, status..." style="width:260px;">
+        </div>
+      </div>
+      <div style="overflow-x:auto; border:1px solid var(--line); border-radius:6px;">
+        <table class="grid-table" id="log-table" style="margin:0; width:100%;">
+          <thead>
+            <tr style="background:var(--surface-3);">
+              <th style="padding:9px 12px; font-size:11.5px;">Employee (Gopeng Personnel)</th>
+              <th style="padding:9px 12px; font-size:11.5px;">Department</th>
+              <th style="padding:9px 12px; font-size:11.5px;">Training Course &amp; Provider</th>
+              <th style="padding:9px 12px; font-size:11.5px; width:110px;">Target Date</th>
+              <th style="padding:9px 12px; font-size:11.5px; width:120px;">Review Cycle</th>
+              <th style="padding:9px 12px; font-size:11.5px; width:110px; text-align:center;">Status</th>
+              <th style="padding:9px 12px; font-size:11.5px; width:160px; text-align:center;">Update Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for rec in training_records %}
+            <tr class="log-row" data-search="{{ rec.employee_name|lower }} {{ (rec.employee_number or '')|lower }} {{ rec.department|lower }} {{ rec.title|lower }} {{ rec.status|lower }} {{ (rec.provider or '')|lower }}">
+              <td style="padding:8px 12px;">
+                <a href="/employee/{{ rec.employee_id }}" style="color:var(--brand); text-decoration:none;">
+                  {{ rec.employee_name }}
+                </a>
+                <div style="font-size:11px; color:var(--muted);">{{ rec.employee_number or rec.employee_id }}</div>
+              </td>
+              <td style="padding:8px 12px; font-size:12px;">{{ rec.department }}</td>
+              <td style="padding:8px 12px;">
+                <div style="font-weight:600; font-size:12.5px; color:var(--ink);">{{ rec.title }}</div>
+                <div style="font-size:11px; color:var(--muted);">{{ rec.provider or 'Internal' }}</div>
+              </td>
+              <td style="padding:8px 12px; font-size:12px; font-family:monospace;">{{ rec.completion_date }}</td>
+              <td style="padding:8px 12px; font-size:11.5px; color:var(--muted);">{{ rec.reassessment_cycle or '--' }}</td>
+              <td style="padding:8px 12px; text-align:center;">
+                {% if rec.status == 'Completed' %}
+                  <span class="pill ok" style="font-size:10.5px;">✓ Completed</span>
+                {% elif rec.status == 'In Progress' %}
+                  <span class="pill" style="background:var(--accent-soft); color:var(--accent); border:1px solid var(--accent-line); font-size:10.5px;">⏳ In Progress</span>
+                {% else %}
+                  <span class="pill" style="background:var(--warn-soft); color:var(--warn); border:1px solid var(--warn-line); font-size:10.5px;">📅 Scheduled</span>
+                {% endif %}
+              </td>
+              <td style="padding:8px 12px; text-align:center;">
+                <form method="post" action="/admin/training/record/status" style="margin:0; display:inline-flex; gap:4px; align-items:center;">
+                  <input type="hidden" name="record_id" value="{{ rec.id }}">
+                  <input type="hidden" name="redirect_url" value="/admin?tab=training-setup">
+                  <select name="status">
+                    <option value="Scheduled" {% if rec.status == 'Scheduled' %}selected{% endif %}>Scheduled</option>
+                    <option value="In Progress" {% if rec.status == 'In Progress' %}selected{% endif %}>In Progress</option>
+                    <option value="Completed" {% if rec.status == 'Completed' %}selected{% endif %}>Completed</option>
+                  </select>
+                  <button type="submit" class="btn">Save</button>
+                </form>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// ── Plant Setup dialogs ─────────────────────────────────────────────────────
+function fillDialog(dialogId, source, addTitle, editTitle) {
+  const dialog = document.getElementById(dialogId);
+  const form = dialog.querySelector('form');
+  form.reset();
+  form.querySelectorAll('input[type=hidden]').forEach(i => { if (i.name === 'id') i.value = ''; });
+  const editing = !!(source && source.dataset && source.dataset.id);
+  if (editing) {
+    Object.entries(source.dataset).forEach(([key, value]) => {
+      const field = form.elements[key];
+      if (!field) return;
+      if (field.tagName === 'SELECT' && ![...field.options].some(o => o.value === value) && value) {
+        field.add(new Option(value, value));
+      }
+      field.value = value;
+    });
+  }
+  dialog.querySelector('[data-title]').textContent = editing ? editTitle : addTitle;
+  dialog.showModal();
+  return { dialog, form, editing };
+}
+
+function openDepartment(source) {
+  const { dialog, editing } = fillDialog('dlg-department', source, 'Add department', 'Edit department');
+  dialog.querySelector('[data-rename-hint]').hidden = !editing;
+}
+
+function openPosition(source) {
+  const { dialog, editing } = fillDialog('dlg-position', source, 'Add job position', 'Edit job position');
+  dialog.querySelector('[data-copy-row]').hidden = editing;
+}
+
+function openPerson(source) {
+  const { dialog, form, editing } = fillDialog('dlg-person', source, 'Add person', 'Edit person');
+  dialog.querySelector('[data-ad-row]').hidden = editing;
+  const other = document.getElementById('supervisor-other');
+  other.hidden = true;
+  if (editing) {
+    // a supervisor name that is not in the list goes into the free-text box
+    const wanted = source.dataset.supervisor || '';
+    const select = form.elements['supervisor'];
+    if (wanted && select.value !== wanted) {
+      select.value = '__other__';
+      other.hidden = false;
+      other.value = wanted;
+    }
+  }
+}
+
+function fillPersonFromDirectory(select) {
+  const option = select.selectedOptions[0];
+  const form = select.closest('form');
+  if (!option || !option.value) return;
+  form.elements['full_name'].value = option.dataset.name || '';
+  form.elements['email'].value = option.dataset.mail || '';
+  form.elements['employee_number'].value = option.dataset.number || '';
+  form.elements['years_of_experience'].value = option.dataset.years || 0;
+  const dept = form.elements['department'];
+  if ([...dept.options].some(o => o.value === option.dataset.department)) dept.value = option.dataset.department;
+}
+
+function suggestEmployeeNumber() {
+  const form = document.querySelector('#dlg-person form');
+  if (form.elements['id'].value) return;            // keep the number when editing
+  const field = form.elements['employee_number'];
+  const dept = form.elements['department'].value;
+  if (!dept || (field.value && !field.dataset.auto)) return;
+  fetch('/admin/people/next-number?department=' + encodeURIComponent(dept))
+    .then(r => r.json())
+    .then(d => { field.value = d.employeeNumber; field.dataset.auto = '1'; })
+    .catch(() => {});
+}
+document.addEventListener('input', e => {
+  if (e.target.name === 'employee_number') delete e.target.dataset.auto;
+});
+
+function filterPeople() {
+  const q = document.getElementById('people-filter').value.trim().toLowerCase();
+  document.querySelectorAll('#people-table .people-row').forEach(row => {
+    row.style.display = !q || row.dataset.search.includes(q) ? '' : 'none';
+  });
+}
+
+function switchAdminTab(tabId) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+  const targetBtn = Array.from(document.querySelectorAll('.tab-btn')).find(b => b.getAttribute('onclick').includes(tabId));
+  if (targetBtn) targetBtn.classList.add('active');
+  const targetPane = document.getElementById(tabId);
+  if (targetPane) targetPane.classList.add('active');
+}
+
+function runLdapTest() {
+  const btn = document.getElementById('test-btn');
+  btn.disabled = true;
+  btn.textContent = 'Probing hume.net:389...';
+  fetch('/api/auth/ldap-status')
+    .then(r => r.json())
+    .then(data => {
+      btn.disabled = false;
+      btn.textContent = '\u21bb Probe Active Directory Connection';
+      if (data.status === 'connected') {
+        alert('Active Directory Connected!\nHost: ' + data.host + ':' + data.port + '\nLatency: ' + data.latency_ms + 'ms\nBase DN: ' + data.base_dn);
+        location.reload();
+      } else {
+        alert('Connection error:\n' + (data.error || 'Domain controller unreachable'));
+      }
+    })
+    .catch(err => {
+      btn.disabled = false;
+      btn.textContent = '\u21bb Probe Active Directory Connection';
+      alert('Network error testing LDAP: ' + err);
+    });
+}
+
+function runCredentialTest() {
+  const user = document.getElementById('test-username').value.trim();
+  const pass = document.getElementById('test-password').value;
+  const resBox = document.getElementById('test-result');
+
+  if (!user || !pass) {
+    alert('Please enter both username and password to test.');
+    return;
+  }
+
+  resBox.style.display = 'block';
+  resBox.style.background = 'var(--surface-3)';
+  resBox.style.color = 'var(--ink)';
+  resBox.innerHTML = '<em>Authenticating against Hume Active Directory...</em>';
+
+  fetch('/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: user, password: pass })
+  })
+  .then(res => res.json())
+  .then(data => {
+    if (data.status === 'ok') {
+      resBox.style.background = 'var(--ok-soft)';
+      resBox.style.color = 'var(--ok)';
+      resBox.style.border = '1px solid var(--ok-line)';
+      resBox.innerHTML = '<strong>&#10004; Authentication Succeeded!</strong><br>' +
+        'Name: <strong>' + (data.user.display_name || '-') + '</strong><br>' +
+        'Username: ' + data.user.username + '<br>' +
+        'Email: ' + (data.user.email || '-') + '<br>' +
+        'Department: ' + (data.user.department || '-') + '<br>' +
+        'Role: ' + (data.user.role || '-').toUpperCase() + '<br>' +
+        'Source: ' + data.user.source.toUpperCase();
+    } else {
+      resBox.style.background = 'var(--bad-soft)';
+      resBox.style.color = 'var(--bad)';
+      resBox.style.border = '1px solid var(--bad-line)';
+      resBox.innerHTML = '<strong>&#10008; Authentication Failed:</strong> ' + (data.error || 'Invalid credentials');
+    }
+  })
+  .catch(err => {
+    resBox.style.background = 'var(--bad-soft)';
+    resBox.style.color = 'var(--bad)';
+    resBox.style.border = '1px solid var(--bad-line)';
+    resBox.innerHTML = '<strong>Error connecting to server:</strong> ' + err;
+  });
+}
+
+function filterSetupTable() {
+  const query = (document.getElementById('emp-filter').value || '').toLowerCase();
+  document.querySelectorAll('.setup-row').forEach(row => {
+    const text = (row.getAttribute('data-name') || '') + ' ' +
+                 (row.getAttribute('data-user') || '') + ' ' +
+                 (row.getAttribute('data-dept') || '') + ' ' +
+                 (row.getAttribute('data-empno') || '');
+    row.style.display = text.includes(query) ? '' : 'none';
+  });
+}
+
+function onCatalogCourseChosen(selectEl) {
+  const opt = selectEl.options[selectEl.selectedIndex];
+  if (!opt || !opt.value) return;
+  const title = opt.getAttribute('data-title') || opt.value;
+  const provider = opt.getAttribute('data-provider') || '';
+  const titleInp = document.getElementById('schedule-title-input');
+  const provInp = document.getElementById('schedule-provider-input');
+  if (titleInp) titleInp.value = title;
+  if (provInp && provider) provInp.value = provider;
+}
+
+function toggleAddCourseForm() {
+  const c = document.getElementById('add-course-container');
+  if (c) c.style.display = (c.style.display === 'none' || c.style.display === '') ? 'block' : 'none';
+}
+
+function filterCourseCatalog() {
+  const query = (document.getElementById('catalog-search').value || '').toLowerCase();
+  document.querySelectorAll('.catalog-row').forEach(row => {
+    const s = (row.getAttribute('data-search') || '').toLowerCase();
+    row.style.display = s.includes(query) ? '' : 'none';
+  });
+}
+
+function filterTrainingLog() {
+  const query = (document.getElementById('log-search').value || '').toLowerCase();
+  document.querySelectorAll('.log-row').forEach(row => {
+    const s = (row.getAttribute('data-search') || '').toLowerCase();
+    row.style.display = s.includes(query) ? '' : 'none';
+  });
+}
+</script>
+{% endblock %}

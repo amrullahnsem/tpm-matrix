@@ -3,8 +3,19 @@ __pycache__/
 *.py[cod]
 *$py.class
 
-# Environments
+# Secrets and environment files - never commit these.
+# Only .env.example (placeholders, no real values) belongs in git.
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.pfx
+*.p12
+secrets/
+
+# Virtual environments
 .venv
 env/
 venv/
@@ -15,11 +26,33 @@ ENV/
 .coverage
 htmlcov/
 
-# Local backups & generated reports
+# Database copies, dumps and backups (may hold real employee data)
 data/*.bak*
+data/*.db.bak*
+data/*.db-journal
+data/*.db-wal
+data/*.db-shm
+data/backups/
+*.sql.gz
+*.dump
+
+# Generated reports
 data/reports/*.pdf
 data/reports/*.xlsx
+
+# Logs
+*.log
+data/*.log
+
+# Editor and tool settings that are personal to one machine
+.claude/settings.local.json
+.vscode/
+.idea/
 
 # OS files
 .DS_Store
 Thumbs.db
+desktop.ini
+
+# Live database - holds real plant data, stays on this machine only
+data/tpm_matrix.db

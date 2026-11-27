@@ -13,8 +13,8 @@
     <label>Employee<br><select name="employee">
       {% for e in employees %}<option value="{{ e.id }}">{{ e.employee_number }} &mdash; {{ e.full_name }}</option>{% endfor %}
     </select></label>
-    <label>&nbsp;<button class="btn" type="submit" name="fmt" value="pdf">Download PDF</button></label>
-    <label>&nbsp;<button class="btn sec" type="submit" name="fmt" value="xlsx">Download Excel</button></label>
+    <label>&nbsp;<button class="btn" type="submit" name="fmt" value="pdf">{{ icon('download', 14) }} Download PDF</button></label>
+    <label>&nbsp;<button class="btn sec" type="submit" name="fmt" value="xlsx">{{ icon('report', 14) }} Download Excel</button></label>
   </form>
 </div>
 
@@ -24,8 +24,8 @@
     <label>Department<br><select name="department">
       {% for d in departments %}<option value="{{ d }}">{{ d }}</option>{% endfor %}
     </select></label>
-    <label>&nbsp;<button class="btn" type="submit" name="fmt" value="pdf">Download PDF</button></label>
-    <label>&nbsp;<button class="btn sec" type="submit" name="fmt" value="xlsx">Download Excel</button></label>
+    <label>&nbsp;<button class="btn" type="submit" name="fmt" value="pdf">{{ icon('download', 14) }} Download PDF</button></label>
+    <label>&nbsp;<button class="btn sec" type="submit" name="fmt" value="xlsx">{{ icon('report', 14) }} Download Excel</button></label>
   </form>
 </div>
 
@@ -36,8 +36,8 @@
       <option value="">All departments</option>
       {% for d in departments %}<option value="{{ d }}">{{ d }}</option>{% endfor %}
     </select></label>
-    <label>&nbsp;<button class="btn" type="submit" name="fmt" value="pdf">Download PDF</button></label>
-    <label>&nbsp;<button class="btn sec" type="submit" name="fmt" value="xlsx">Download Excel</button></label>
+    <label>&nbsp;<button class="btn" type="submit" name="fmt" value="pdf">{{ icon('download', 14) }} Download PDF</button></label>
+    <label>&nbsp;<button class="btn sec" type="submit" name="fmt" value="xlsx">{{ icon('report', 14) }} Download Excel</button></label>
   </form>
 </div>
 
@@ -48,8 +48,8 @@
       <option value="">All departments</option>
       {% for d in departments %}<option value="{{ d }}">{{ d }}</option>{% endfor %}
     </select></label>
-    <label>&nbsp;<button class="btn" type="submit" name="fmt" value="pdf">Download PDF</button></label>
-    <label>&nbsp;<button class="btn sec" type="submit" name="fmt" value="xlsx">Download Excel</button></label>
+    <label>&nbsp;<button class="btn" type="submit" name="fmt" value="pdf">{{ icon('download', 14) }} Download PDF</button></label>
+    <label>&nbsp;<button class="btn sec" type="submit" name="fmt" value="xlsx">{{ icon('report', 14) }} Download Excel</button></label>
   </form>
 </div>
 
@@ -59,8 +59,8 @@
     <label>Employee<br><select name="employee">
       {% for e in employees %}<option value="{{ e.id }}">{{ e.employee_number }} &mdash; {{ e.full_name }}</option>{% endfor %}
     </select></label>
-    <label>&nbsp;<button class="btn" type="submit" name="fmt" value="pdf">Download PDF</button></label>
-    <label>&nbsp;<button class="btn sec" type="submit" name="fmt" value="xlsx">Download Excel</button></label>
+    <label>&nbsp;<button class="btn" type="submit" name="fmt" value="pdf">{{ icon('download', 14) }} Download PDF</button></label>
+    <label>&nbsp;<button class="btn sec" type="submit" name="fmt" value="xlsx">{{ icon('report', 14) }} Download Excel</button></label>
   </form>
 </div>
 

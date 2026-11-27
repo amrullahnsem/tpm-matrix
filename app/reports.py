@@ -140,7 +140,7 @@ def _footer(canvas, doc) -> None:
     canvas.saveState()
     canvas.setFont("Helvetica", 7)
     canvas.setFillColor(colors.HexColor("#666666"))
-    canvas.drawString(15 * mm, 10 * mm, "Hume - TPM Maintenance Competency Matrix")
+    canvas.drawString(15 * mm, 10 * mm, "Hume Cement Sdn Bhd (Gopeng Plant) - TPM Competency Matrix")
     canvas.drawRightString(
         landscape(A4)[0] - 15 * mm if doc.pagesize[0] > doc.pagesize[1] else A4[0] - 15 * mm,
         10 * mm,
@@ -160,7 +160,7 @@ def _write_pdf(path: Path, story: list, *, landscape_mode: bool = False) -> Path
         topMargin=14 * mm,
         bottomMargin=16 * mm,
         title=path.stem,
-        author="Hume TPM System",
+        author="Hume Cement Sdn Bhd (Gopeng Plant)",
     )
     doc.build(story, onFirstPage=_footer, onLaterPages=_footer)
     return path

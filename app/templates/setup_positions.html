@@ -1,0 +1,86 @@
+{# Plant Setup · Step 2: Job positions #}
+<div class="toolbar">
+  <div>
+    <h3 style="margin:0;">Job positions</h3>
+    <div style="color:var(--muted); font-size:13px;">Each position has a required level (0&ndash;5) for every skill. People are assessed against the position they hold.</div>
+  </div>
+  <button type="button" class="btn" onclick="openPosition()">{{ icon('plus', 15) }} Add job position</button>
+</div>
+
+<div class="table-wrap">
+<table>
+  <thead>
+    <tr>
+      <th>Job position</th>
+      <th>Department</th>
+      <th>Required skill levels {{ tip('How many skills have a required level set for this position. Open it to change the levels.') }}</th>
+      <th class="num">Active people</th>
+      <th style="text-align:right">Actions</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for p in position_records %}
+    <tr>
+      <td><strong>{{ p.title }}</strong></td>
+      <td>{{ p.department or '-' }}</td>
+      <td>
+        {% if p.requirement_count %}
+        <span class="pill ok">{{ p.requirement_count }} skills set</span>
+        {% else %}
+        <span class="pill gap">Not set yet</span>
+        {% endif %}
+      </td>
+      <td class="num">{{ p.people_count }}</td>
+      <td>
+        <div class="btn-row" style="justify-content:flex-end;">
+          <a class="btn sm" href="/admin/positions/{{ p.id }}">{{ icon('target', 14) }} Required levels</a>
+          <button type="button" class="btn sec sm"
+                  data-id="{{ p.id }}" data-title="{{ p.title }}" data-department="{{ p.department }}"
+                  onclick="openPosition(this)">Edit</button>
+          {% if not p.in_use %}
+          <form method="post" action="/admin/positions/delete" style="margin:0;"
+                onsubmit="return confirm('Remove this job position? This cannot be undone.');">
+            <input type="hidden" name="id" value="{{ p.id }}">
+            <button type="submit" class="btn sec sm">Remove</button>
+          </form>
+          {% endif %}
+        </div>
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="5" style="text-align:center; padding:28px;">
+      No job positions yet. <a href="#" onclick="openPosition(); return false;">Add the first one</a>.
+    </td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+<p class="hint">A position can only be removed when nobody holds it, so assessment history is never lost.</p>
+
+<dialog id="dlg-position" class="dlg">
+  <form method="post" action="/admin/positions/save">
+    <input type="hidden" name="id">
+    <h3 data-title>Add job position</h3>
+    <label>Job position title
+      <input type="text" name="title" required maxlength="120" placeholder="e.g. Kiln Burner Technician">
+    </label>
+    <label>Department
+      <select name="department" required>
+        <option value="">Choose a department&hellip;</option>
+        {% for d in plant_departments %}<option value="{{ d }}">{{ d }}</option>{% endfor %}
+      </select>
+    </label>
+    <label data-copy-row>Start the required levels from {{ tip('Copies the required level of every skill from another position, so you only adjust what differs.') }}
+      <select name="copy_from">
+        <option value="">Start blank. I will set every level myself</option>
+        {% for p in position_records if p.requirement_count %}
+        <option value="{{ p.id }}">Copy from: {{ p.title }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <div class="dlg-actions">
+      <button type="button" class="btn sec" onclick="this.closest('dialog').close()">Cancel</button>
+      <button type="submit" class="btn">{{ icon('check', 15) }} Save job position</button>
+    </div>
+  </form>
+</dialog>

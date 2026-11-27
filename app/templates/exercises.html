@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% block title %}Training Exercises &middot; Hume Cement TPM Competency{% endblock %}
+
+{% macro status_pill(a) %}
+  {% if a.status == 'passed' %}<span class="pill ok">Completed{% if a.kind == 'quiz' %} &middot; {{ a.score }}%{% endif %}</span>
+  {% elif a.status == 'failed' %}<span class="pill gap">Not passed &middot; {{ a.score }}%</span>
+  {% elif a.due_date and a.due_date < today %}<span class="pill gap">Overdue</span>
+  {% else %}<span class="pill un">Not started</span>{% endif %}
+{% endmacro %}
+
+{% block content %}
+{% if message %}<div class="alert success"><span>{{ icon('check', 16) }} {{ message }}</span></div>{% endif %}
+{% if error %}<div class="alert error"><span><strong>Error:</strong> {{ error }}</span></div>{% endif %}
+
+{% set done = assignments|selectattr('status', 'equalto', 'passed')|list|length %}
+<section class="hero">
+  <div style="position:relative; display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap; align-items:flex-start;">
+    <div>
+      <span class="eyebrow">{{ icon('graduation', 14) }} Training exercises</span>
+      <h1>Close skill gaps</h1>
+      <p>Set a short exercise for a skill, give it to the people who need it, and follow their results here.</p>
+    </div>
+    <a class="btn" href="/exercises/new">{{ icon('plus', 15) }} Create exercise</a>
+  </div>
+  <div class="kpis">
+    <div class="kpi"><div class="v">{{ exercises|selectattr('is_active')|list|length }}</div><div class="k">Exercises available</div></div>
+    <div class="kpi {{ 'hot' if assignments|length - done }}"><div class="v">{{ assignments|length - done }}</div><div class="k">Still to be completed</div></div>
+    <div class="kpi"><div class="v">{{ done }}<small>/{{ assignments|length }}</small></div><div class="k">Completed</div></div>
+  </div>
+</section>
+
+<h2>Who is doing what</h2>
+<div class="card">
+  <div class="table-wrap">
+  <table>
+    <thead>
+      <tr><th>Person</th><th>Exercise</th><th>Skill</th><th>Due</th><th>Result</th>
+          <th class="num">Tries {{ tip('How many times the person has submitted this exercise.') }}</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for a in assignments %}
+      <tr>
+        <td><a href="/employee/{{ a.employee_id }}"><strong>{{ a.employee_name }}</strong></a></td>
+        <td>{{ a.title }} <span class="tag">{{ 'Quiz' if a.kind == 'quiz' else 'Read' }}</span></td>
+        <td>{{ a.competency_name }}</td>
+        <td>{{ a.due_date or '-' }}</td>
+        <td>{{ status_pill(a) }}{% if a.completed_at %} <small style="color:var(--muted);">{{ a.completed_at }}</small>{% endif %}</td>
+        <td class="num">{{ a.attempts }}</td>
+        <td style="text-align:right;">
+          {% if a.status == 'passed' %}
+          <a class="btn sm" href="/assess/{{ a.employee_id }}?focus={{ a.competency_id }}">{{ icon('target', 14) }} Re-assess</a>
+          {% else %}
+          <a class="btn sec sm" href="/training/{{ a.id }}">Preview</a>
+          {% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="7" style="text-align:center; padding:28px;">
+        Nobody has been given an exercise yet. <a href="/exercises/new">Create the first one</a>.
+      </td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<h2>Exercise library</h2>
+<div class="card">
+  <div class="table-wrap">
+  <table>
+    <thead>
+      <tr><th>Exercise</th><th>Skill</th><th>Type</th><th class="num">Given to</th><th class="num">Completed</th><th style="text-align:right;">Actions</th></tr>
+    </thead>
+    <tbody>
+      {% for x in exercises %}
+      <tr style="{{ 'opacity:.6;' if not x.is_active }}">
+        <td><strong>{{ x.title }}</strong>{% if x.created_by %}<br><small style="color:var(--muted);">by {{ x.created_by }}</small>{% endif %}</td>
+        <td>{{ x.competency_name }}</td>
+        <td>{% if x.kind == 'quiz' %}Quiz &middot; {{ x.question_count }} question{{ 's' if x.question_count != 1 }} &middot; pass {{ x.pass_mark }}%{% else %}Read and confirm{% endif %}</td>
+        <td class="num">{{ x.assigned_count }}</td>
+        <td class="num">{{ x.passed_count }}</td>
+        <td>
+          <div class="btn-row" style="justify-content:flex-end;">
+            {% if x.is_active %}
+            <button type="button" class="btn sm" data-id="{{ x.id }}" data-title="{{ x.title }}" onclick="openAssign(this)">{{ icon('users', 14) }} Give to people</button>
+            {% endif %}
+            <form method="post" action="/exercises/active" style="margin:0;">
+              <input type="hidden" name="id" value="{{ x.id }}">
+              <input type="hidden" name="active" value="{{ '0' if x.is_active else '1' }}">
+              <button type="submit" class="btn sec sm">{{ 'Retire' if x.is_active else 'Bring back' }}</button>
+            </form>
+          </div>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6" style="text-align:center; padding:28px;">No exercises yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<dialog id="dlg-assign" class="dlg">
+  <form method="post" action="/exercises/assign">
+    <input type="hidden" name="exercise_id">
+    <h3>Give to people</h3>
+    <p style="margin:0; color:var(--muted);" id="assign-title"></p>
+    <label>Due date
+      <input type="date" name="due_date" min="{{ today }}">
+    </label>
+    <div class="pick-list">
+      {% for e in people %}
+      <label class="pick"><input type="checkbox" name="employee_ids" value="{{ e.id }}"> <span>{{ e.full_name }}<small>{{ e.position_title }}</small></span></label>
+      {% endfor %}
+    </div>
+    <div class="dlg-actions">
+      <button type="button" class="btn sec" onclick="this.closest('dialog').close()">Cancel</button>
+      <button type="submit" class="btn">{{ icon('check', 15) }} Give exercise</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function openAssign(button) {
+  const dialog = document.getElementById('dlg-assign');
+  const form = dialog.querySelector('form');
+  form.reset();
+  form.elements['exercise_id'].value = button.dataset.id;
+  document.getElementById('assign-title').textContent = button.dataset.title;
+  dialog.showModal();
+}
+</script>
+{% endblock %}

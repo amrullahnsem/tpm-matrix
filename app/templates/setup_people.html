@@ -1,0 +1,134 @@
+{# Plant Setup · Step 3: People #}
+<div class="toolbar">
+  <div>
+    <h3 style="margin:0;">People</h3>
+    <div style="color:var(--muted); font-size:13px;">Everyone tracked in the competency matrix. Add staff from Active Directory, or type in contractors and anyone without an account.</div>
+  </div>
+  <div class="btn-row">
+    <input type="search" id="people-filter" placeholder="Search name, number or department" oninput="filterPeople()" style="min-width:240px;">
+    <button type="button" class="btn" onclick="openPerson()">{{ icon('plus', 15) }} Add person</button>
+  </div>
+</div>
+
+<div class="table-wrap">
+<table id="people-table">
+  <thead>
+    <tr>
+      <th>Person</th>
+      <th>Department</th>
+      <th>Job position</th>
+      <th>Supervisor {{ tip('This decides whose My Team page the person appears on.') }}</th>
+      <th class="num">Exp.</th>
+      <th>Status</th>
+      <th style="text-align:right">Actions</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for e in employees %}
+    {% set parts = e.full_name.split() %}
+    <tr class="people-row" data-search="{{ (e.full_name ~ ' ' ~ e.employee_number ~ ' ' ~ e.department ~ ' ' ~ e.position_title ~ ' ' ~ (e.supervisor or ''))|lower }}"
+        style="{{ 'opacity:.6;' if not e.is_active }}">
+      <td>
+        <div class="person">
+          <span class="avatar">{{ parts[0][:1] }}{{ parts[-1][:1] if parts|length > 1 else '' }}</span>
+          <span>
+            {% if e.is_active %}<a href="/employee/{{ e.id }}">{{ e.full_name }}</a>{% else %}<strong>{{ e.full_name }}</strong>{% endif %}
+            <small>{{ e.employee_number }}{% if e.email %} &middot; {{ e.email }}{% endif %}</small>
+          </span>
+        </div>
+      </td>
+      <td>{{ e.department }}</td>
+      <td>{{ e.position_title }}</td>
+      <td>{% if e.supervisor %}{{ e.supervisor }}{% else %}<span class="pill gap">None set</span>{% endif %}</td>
+      <td class="num">{{ e.years_of_experience if e.years_of_experience is not none else '-' }}y</td>
+      <td><span class="pill {{ 'ok' if e.is_active else 'un' }}">{{ 'Active' if e.is_active else 'Not in use' }}</span></td>
+      <td>
+        <div class="btn-row" style="justify-content:flex-end;">
+          <button type="button" class="btn sec sm"
+                  data-id="{{ e.id }}" data-full_name="{{ e.full_name }}" data-employee_number="{{ e.employee_number }}"
+                  data-email="{{ e.email or '' }}" data-department="{{ e.department }}" data-position_id="{{ e.position_id }}"
+                  data-supervisor="{{ e.supervisor or '' }}" data-join_date="{{ (e.join_date or '')[:10] }}"
+                  data-years_of_experience="{{ e.years_of_experience if e.years_of_experience is not none else 0 }}"
+                  onclick="openPerson(this)">Edit</button>
+          <form method="post" action="/admin/people/active" style="margin:0;">
+            <input type="hidden" name="id" value="{{ e.id }}">
+            <input type="hidden" name="active" value="{{ '0' if e.is_active else '1' }}">
+            <button type="submit" class="btn sec sm">{{ 'Deactivate' if e.is_active else 'Reactivate' }}</button>
+          </form>
+        </div>
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="7" style="text-align:center; padding:28px;">
+      Nobody in the matrix yet. <a href="#" onclick="openPerson(); return false;">Add the first person</a>.
+    </td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+<p class="hint">Deactivate someone when they leave or transfer out. Their assessments and training history are kept.</p>
+
+<dialog id="dlg-person" class="dlg wide">
+  <form method="post" action="/admin/people/save">
+    <input type="hidden" name="id">
+    <h3 data-title>Add person</h3>
+
+    <label data-ad-row>Fill in from Active Directory (optional) {{ tip('Pick a name to copy their details in. Skip this for contractors or anyone without a Hume account.') }}
+      <select id="person-ad" onchange="fillPersonFromDirectory(this)">
+        <option value="">Type the details myself</option>
+        {% for u in setup_users %}
+        <option value="{{ u.sAMAccountName }}" data-name="{{ u.displayName }}" data-mail="{{ u.mail }}"
+                data-number="{{ u.employeeNumber }}" data-department="{{ u.department }}" data-years="{{ u.yearsOfExperience }}">
+          {{ u.displayName }} ({{ u.sAMAccountName }}){{ ' - already in the matrix' if u.is_active }}
+        </option>
+        {% endfor %}
+      </select>
+    </label>
+
+    <div class="grid two">
+      <label>Full name
+        <input type="text" name="full_name" required maxlength="120">
+      </label>
+      <label>E-mail (optional) {{ tip('Used to link the person to their own sign-in, so they can see their own profile.') }}
+        <input type="email" name="email" maxlength="160">
+      </label>
+      <label>Department
+        <select name="department" required onchange="suggestEmployeeNumber()">
+          <option value="">Choose a department&hellip;</option>
+          {% for d in plant_departments %}<option value="{{ d }}">{{ d }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Job position {{ tip('Decides which skills, and at what level, this person is assessed against.') }}
+        <select name="position_id" required>
+          <option value="">Choose a job position&hellip;</option>
+          {% for dept, group in position_records|groupby('department') %}
+          <optgroup label="{{ dept or 'No department' }}">
+            {% for p in group %}<option value="{{ p.id }}">{{ p.title }}</option>{% endfor %}
+          </optgroup>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Supervisor
+        <select name="supervisor" onchange="document.getElementById('supervisor-other').hidden = this.value !== '__other__'">
+          <option value="">No supervisor yet</option>
+          {% for name in supervisor_options %}<option value="{{ name }}">{{ name }}</option>{% endfor %}
+          <option value="__other__">Someone else&hellip; (type the name)</option>
+        </select>
+        <input type="text" name="supervisor_other" id="supervisor-other" hidden maxlength="120" placeholder="Supervisor's full name, as in Active Directory" style="margin-top:6px;">
+      </label>
+      <label>Employee number {{ tip('Leave empty and the next free number for the department is used.') }}
+        <input type="text" name="employee_number" maxlength="40" placeholder="Automatic">
+      </label>
+      <label>Date joined (optional)
+        <input type="date" name="join_date" max="{{ today }}">
+      </label>
+      <label>Years of experience
+        <input type="number" name="years_of_experience" min="0" max="60" value="0">
+      </label>
+    </div>
+    <div class="dlg-actions">
+      <button type="button" class="btn sec" onclick="this.closest('dialog').close()">Cancel</button>
+      <button type="submit" class="btn">{{ icon('check', 15) }} Save person</button>
+    </div>
+  </form>
+</dialog>

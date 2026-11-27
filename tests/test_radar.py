@@ -12,7 +12,7 @@ import xml.dom.minidom as minidom
 
 import pytest
 
-from app.radar import build_geometry, render_radar_svg
+from app.radar import CURRENT_FILL, REQUIRED_FILL, build_geometry, render_radar_svg
 from app.scoring import CompetencyScore
 
 POLYGON_RE = re.compile(r'points="([\d.,\s-]+)"')
@@ -88,7 +88,7 @@ class TestRenderedChart:
 
         # The required polygon is the only one drawn with a dashed stroke.
         required_block = re.search(
-            r'<polygon points="([^"]+)" fill="rgba\(240,180,41[^"]*"', svg
+            r'<polygon points="([^"]+)" fill="' + re.escape(REQUIRED_FILL) + '"', svg
         )
         assert required_block, "required polygon missing"
         points = [
@@ -129,7 +129,7 @@ class TestRenderedChart:
         (3 vertices) and the polygon must stop at the unassessed axis c3."""
         svg = render_radar_svg(_scores(), size=800)
         current_block = re.search(
-            r'<polygon points="([^"]+)" fill="rgba\(31,111,235[^"]*"', svg
+            r'<polygon points="([^"]+)" fill="' + re.escape(CURRENT_FILL) + '"', svg
         )
         assert current_block, "current polygon missing"
         vertices = current_block.group(1).split()

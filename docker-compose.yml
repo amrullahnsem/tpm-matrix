@@ -16,6 +16,15 @@ services:
       - RELOAD=false
       - MIGRATE_ON_STARTUP=true
       - LOG_LEVEL=info
+      - DB_ENGINE=mysql
+      - MYSQL_HOST=db
+      - MYSQL_PORT=3306
+      - MYSQL_USER=tpm_user
+      - MYSQL_PASSWORD=tpm_password
+      - MYSQL_DATABASE=tpm_matrix
+    depends_on:
+      db:
+        condition: service_healthy
     volumes:
       - tpm_data:/app/data
     healthcheck:
@@ -25,6 +34,31 @@ services:
       retries: 3
       start_period: 10s
 
+  db:
+    image: mysql:8.0
+    container_name: eflow-tpm-mysql
+    restart: unless-stopped
+    command: --default-authentication-plugin=mysql_native_password
+    environment:
+      - MYSQL_ROOT_PASSWORD=root_password
+      - MYSQL_DATABASE=tpm_matrix
+      - MYSQL_USER=tpm_user
+      - MYSQL_PASSWORD=tpm_password
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./sql/mysql_schema.sql:/docker-entrypoint-initdb.d/01_init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -proot_password"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
 volumes:
   tpm_data:
     driver: local
+  mysql_data:
+    driver: local
+

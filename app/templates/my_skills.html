@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}My Skills &middot; Hume Cement TPM Competency{% endblock %}
+
+{% block hero %}
+<section class="hero">
+  <span class="eyebrow">{{ icon('target', 14) }} My skills</span>
+  <h1>Skills you need to complete</h1>
+  <p>
+    {% if not employee %}Your sign-in is not linked to a person in the matrix yet.
+    {% elif not items %}Nothing has been assigned to you yet.
+    {% elif todo %}<strong>{{ todo }} skill{{ 's' if todo != 1 }}</strong> {{ 'has' if todo == 1 else 'have' }} an exercise waiting for you.
+    {% elif done == items|length %}All done. Every assigned skill is passed.
+    {% else %}Nothing for you to do right now. Your supervisor will assess the rest.{% endif %}
+  </p>
+  {% if items %}
+  <div class="kpis">
+    <div class="kpi"><div class="v">{{ items|length }}</div><div class="k">Assigned to you</div></div>
+    <div class="kpi {{ 'hot' if todo }}"><div class="v">{{ todo }}</div><div class="k">Waiting for you</div></div>
+    <div class="kpi"><div class="v">{{ done }}<small>/{{ items|length }}</small></div><div class="k">Passed</div></div>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block content %}
+{% if not employee %}
+<div class="card"><p style="margin:0;">Ask the administrator to add you under Plant Setup, then sign in again.</p></div>
+{% elif not items %}
+<div class="card caught-up">
+  <div class="ring">{{ icon('check', 30) }}</div>
+  <h3>No skills assigned</h3>
+  <p class="hint">When your supervisor assigns skills to you, they appear here.</p>
+</div>
+{% else %}
+<div class="card flush">
+  {% for i in items %}
+  <div class="skill-row">
+    <div class="s-body">
+      <div class="s-title">{{ i.competency_name }}</div>
+      <div class="s-detail">
+        {% if i.state == 'passed' %}
+          {% if i.by_exercise %}Exercise{{ 's' if i.exercises|length != 1 }} completed.{% else %}Rated level {{ i.rating }}. The job needs level {{ i.required }}.{% endif %}
+        {% elif i.state == 'todo' %}
+          {{ i.exercises_done }} of {{ i.exercises|length }} exercise{{ 's' if i.exercises|length != 1 }} done.
+          Next: {{ i.next_exercise.title }}{% if i.next_exercise.status == 'failed' %} (last try {{ i.next_exercise.score }}%){% endif %}.
+        {% else %}
+          No exercise for this skill. Your supervisor will assess you directly.
+        {% endif %}
+        {% if i.due and i.state != 'passed' %}&middot; Due {{ i.due.strftime('%d %b %Y') }}{% endif %}
+        {% if i.assigned_by %}&middot; Assigned by {{ i.assigned_by }}{% endif %}
+      </div>
+    </div>
+    {% if i.state == 'passed' %}<span class="status ok">{{ icon('check', 13) }} Passed</span>
+    {% elif i.overdue %}<span class="status gap">Overdue</span>
+    {% elif i.state == 'todo' %}<span class="status due">To do</span>
+    {% else %}<span class="status partial">With your supervisor</span>{% endif %}
+    {% if i.state == 'todo' %}
+    <a class="btn" href="/training/{{ i.next_exercise.id }}">{{ 'Try again' if i.next_exercise.status == 'failed' else 'Start' }}</a>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+<p class="hint">A skill is passed when you complete its exercise. A skill without an exercise is passed when your supervisor rates you at the level your job needs.</p>
+{% endif %}
+{% endblock %}

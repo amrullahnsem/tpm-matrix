@@ -1,0 +1,25 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "eflow-tpm",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "run.py",
+        "--no-reload"
+      ],
+      "port": 8000
+    },
+    {
+      "name": "eflow-tpm-8010",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "run.py",
+        "--no-reload",
+        "--port",
+        "8010"
+      ],
+      "port": 8010
+    }
+  ]
+}

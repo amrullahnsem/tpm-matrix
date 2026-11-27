@@ -1,123 +1,211 @@
 {% extends "base.html" %}
 {% block title %}{{ employee.full_name }} &middot; Competency Dashboard{% endblock %}
 {% block content %}
+{% set role = role_of(session_user) %}
+{% set can_assess = role in ('supervisor', 'admin') %}
+{% set first_name = employee.full_name %}
+{% set overall = profile.overall %}
+{% set pct = overall.percentage %}
+{% set gap_items = profile.gaps|selectattr('status.value', 'equalto', 'Gap')|list %}
+{% set met_count = profile.gaps|selectattr('status.value', 'equalto', 'Achieved')|list|length %}
 
-<div class="card">
-  <div class="grid two">
-    <div>
-      <h2 style="margin-top:0">{{ employee.full_name }}</h2>
-      <dl class="meta">
-        <dt>Employee No.</dt><dd>{{ employee.employee_number }}</dd>
-        <dt>Position</dt><dd>{{ employee.position_title }}</dd>
-        <dt>Department</dt><dd>{{ employee.department }}</dd>
-        <dt>Supervisor</dt><dd>{{ employee.supervisor or '-' }}</dd>
-        <dt>Date Joined</dt><dd>{{ employee.join_date }} ({{ employee.years_of_experience }} years)</dd>
-      </dl>
-    </div>
-    <div class="grid three">
-      <div class="stat">
-        <div class="v">{{ '%.1f'|format(profile.overall.percentage) }}%</div>
-        <div class="k">Overall Competency</div>
-        <div class="bar"><i class="{{ 'low' if profile.overall.percentage < 60 else 'mid' if profile.overall.percentage < 80 else 'high' }}"
-             style="width:{{ profile.overall.percentage }}%"></i></div>
-      </div>
-      <div class="stat">
-        <div class="v">{{ profile.overall.total_rating }}/{{ profile.overall.max_possible_rating }}</div>
-        <div class="k">Total Rating</div>
-        <div class="k" style="text-transform:none;letter-spacing:0">(max possible)</div>
-      </div>
-      <div class="stat">
-        <div class="v">{{ profile.overall.assessed_count }}/{{ profile.overall.total_count }}</div>
-        <div class="k">Assessed</div>
-        <div class="bar"><i style="width:{{ profile.overall.coverage_percentage }}%"></i></div>
-      </div>
-    </div>
-  </div>
-</div>
-
-{% if not profile.overall.is_complete %}
-<p class="note">
-  <strong>{{ profile.overall.unassessed_count }} of {{ profile.overall.total_count }}</strong>
-  competencies have not been assessed yet, so the {{ '%.1f'|format(profile.overall.percentage) }}%
-  figure covers only what has been rated. The spider chart shows the missing axes as
-  breaks in the current polygon.
-</p>
+{% if message %}
+<div class="alert success"><span>{{ icon('check', 16) }} {{ message }}</span></div>
 {% endif %}
 
-<h2>Competency Spider Chart</h2>
-<div class="card chart">
-  <img src="/employee/{{ employee.id }}/chart.svg?size=1000" alt="Competency spider chart for {{ employee.full_name }}">
-</div>
+<section class="hero">
+  <svg class="hero-art" viewBox="0 0 420 160" preserveAspectRatio="xMaxYMax meet" fill="currentColor" aria-hidden="true">
+    <rect x="160" y="8" width="56" height="152"/><path d="M166 22h44l-8 16h-28z M166 52h44l-8 16h-28z M166 82h44l-8 16h-28z" fill-opacity=".5"/>
+    <path d="M216 120l190 22v10l-190-20z"/><rect x="380" y="20" width="12" height="140"/>
+  </svg>
+  <div style="position:relative; display:flex; justify-content:space-between; gap:18px; flex-wrap:wrap; align-items:flex-start;">
+    <div>
+      <span class="eyebrow">{{ icon('user', 14) }} {{ employee.employee_number }} &middot; {{ employee.department }}</span>
+      <h1>{{ employee.full_name }}</h1>
+      <p>{{ employee.position_title }} &nbsp;&middot;&nbsp; Supervisor: {{ employee.supervisor or '-' }} &nbsp;&middot;&nbsp;
+         {% if employee.join_date %}Joined {{ employee.join_date }} ({{ employee.years_of_experience }} yrs){% else %}{{ employee.years_of_experience }} yrs experience{% endif %}</p>
+    </div>
+    {% if can_assess %}
+    <div class="btn-row">
+      <a class="btn" href="/assess/{{ employee.id }}">{{ icon('clipboard', 15) }} New Assessment</a>
+      <a class="btn sec" href="/reports/individual/download?employee={{ employee.id }}&fmt=pdf">{{ icon('download', 15) }} PDF Report</a>
+    </div>
+    {% endif %}
+  </div>
+  <div class="kpis">
+    <div class="kpi hot">
+      <div class="v">{{ '%.1f'|format(pct) }}<small>%</small></div>
+      <div class="k">Overall score {{ tip('Total points divided by the maximum possible, for the skills checked so far. 80% or more is strong.') }}</div>
+      <div class="bar" style="background:rgba(255,255,255,.12);"><i class="{{ 'low' if pct < 60 else 'mid' if pct < 80 else 'high' }}" style="width:{{ pct }}%"></i></div>
+    </div>
+    <div class="kpi">
+      <div class="v">{{ overall.total_rating }}<small>/{{ overall.max_possible_rating }}</small></div>
+      <div class="k">Points earned {{ tip('Each skill is rated 0 to 5. This adds up the ratings given, out of the most that could be scored.') }}</div>
+    </div>
+    <div class="kpi">
+      <div class="v">{{ overall.assessed_count }}<small>/{{ overall.total_count }}</small></div>
+      <div class="k">Skills checked {{ tip('How many of the skills on this job\'s list have been rated by a supervisor.') }}</div>
+      <div class="bar" style="background:rgba(255,255,255,.12);"><i style="width:{{ overall.coverage_percentage }}%"></i></div>
+    </div>
+    <div class="kpi">
+      <div class="v">{{ gap_items|length }}</div>
+      <div class="k">Skills needing training {{ tip('Skills that were rated below the level this job requires.') }}</div>
+    </div>
+  </div>
+</section>
 
-<h2>Individual Competency Ratings</h2>
+<!-- One-line verdict: what this page means and what to do next -->
+{% if overall.assessed_count == 0 %}
+<div class="card verdict-card">
+  <span style="color:var(--brand);">{{ icon('clipboard', 28) }}</span>
+  <div>
+    <h3>{{ first_name }} has not been assessed yet.</h3>
+    <p>Next step: a supervisor rates each skill. It takes about 10 minutes.</p>
+    {% if can_assess %}<p style="margin-top:10px;"><a class="btn" href="/assess/{{ employee.id }}">{{ icon('clipboard', 15) }} Start the first assessment</a></p>{% endif %}
+  </div>
+</div>
+{% elif gap_items %}
+<div class="card verdict-card gap">
+  <span style="color:var(--bad);">{{ icon('alert', 28) }}</span>
+  <div>
+    <h3>{{ first_name }} meets {{ met_count }} of {{ overall.assessed_count }} checked skills.</h3>
+    <p>Next step: training for <strong>{{ gap_items[0].competency_name }}</strong>{% if gap_items|length > 1 %} and {{ gap_items|length - 1 }} other skill{{ 's' if gap_items|length > 2 }}{% endif %}.
+       {% if overall.unassessed_count %}{{ overall.unassessed_count }} more skill{{ 's' if overall.unassessed_count != 1 }} still need{{ 's' if overall.unassessed_count == 1 }} to be checked.{% endif %}</p>
+  </div>
+</div>
+{% elif overall.unassessed_count %}
+<div class="card verdict-card">
+  <span style="color:var(--brand);">{{ icon('search', 28) }}</span>
+  <div>
+    <h3>{{ first_name }} meets every skill checked so far.</h3>
+    <p>Next step: {{ overall.unassessed_count }} skill{{ 's' if overall.unassessed_count != 1 }} still need{{ 's' if overall.unassessed_count == 1 }} to be checked. The {{ '%.1f'|format(pct) }}% score only covers what has been rated.</p>
+  </div>
+</div>
+{% else %}
+<div class="card verdict-card ok">
+  <span style="color:var(--ok);">{{ icon('shield', 28) }}</span>
+  <div>
+    <h3>{{ first_name }} meets every required skill.</h3>
+    <p>Nothing to do now. Re-assess at the next review cycle.</p>
+  </div>
+</div>
+{% endif %}
+
+<h2>What to work on ({{ profile.action_items|length }})</h2>
 <div class="card">
   <table>
     <thead>
-      <tr>
-        <th>Competency</th><th>Category</th>
-        <th class="num">Current</th><th class="num">Required</th>
-        <th class="num">Current %</th><th class="num">Required %</th>
-        <th>Status</th><th>Priority</th><th class="num">Shortfall</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for gap in profile.gaps %}
-      <tr>
-        <td>{{ gap.competency_name }}</td>
-        <td><span class="tag">{{ gap.category }}</span></td>
-        <td class="num">{{ 'Not assessed' if gap.rating_score is none else gap.rating_score }}</td>
-        <td class="num">{{ gap.required_score }}</td>
-        <td class="num">{{ '-' if gap.current_percentage is none else gap.current_percentage ~ '%' }}</td>
-        <td class="num">{{ gap.required_percentage }}%</td>
-        <td><span class="pill {{ 'ok' if gap.status.value == 'Achieved' else 'un' if gap.status.value == 'Unassessed' else 'gap' }}">{{ gap.status.value }}</span></td>
-        <td>{% if gap.is_actionable %}<span class="pill {{ gap.priority.value|lower }}">{{ gap.priority.value }}</span>{% else %}-{% endif %}</td>
-        <td class="num">{{ gap.shortfall if gap.is_actionable else 0 }}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-</div>
-
-<h2>Identified Competency Gaps ({{ profile.action_items|length }})</h2>
-<div class="card">
-  <table>
-    <thead>
-      <tr><th>Priority</th><th>Competency</th><th>Category</th>
-          <th class="num">Required</th><th class="num">Current</th>
-          <th class="num">Gap (pts)</th><th>Recommended action</th></tr>
+      <tr><th>How urgent {{ tip('Fix first: safety skills, top-level requirements and skills never checked. Fix soon: 2 or more levels short. Plan training: 1 level short.') }}</th>
+          <th>Skill</th>
+          <th class="num">Now</th><th class="num">Required</th>
+          <th>What to do</th></tr>
     </thead>
     <tbody>
       {% for gap in profile.action_items %}
       <tr>
-        <td><span class="pill {{ gap.priority.value|lower }}">{{ gap.priority.value }}</span></td>
-        <td>{{ gap.competency_name }}</td>
-        <td><span class="tag">{{ gap.category }}</span></td>
+        <td><span class="pill {{ gap.priority.value|lower }}">{{ PLAIN_PRIORITY.get(gap.priority.value, gap.priority.value) }}</span></td>
+        <td><strong>{{ gap.competency_name }}</strong><br><span class="tag">{{ gap.category }}</span></td>
+        <td class="num">{{ 'Not checked' if gap.rating_score is none else gap.rating_score }}</td>
         <td class="num">{{ gap.required_score }}</td>
-        <td class="num">{{ 'Not assessed' if gap.rating_score is none else gap.rating_score }}</td>
-        <td class="num">{{ gap.shortfall }}</td>
         <td>
           {% if gap.status.value == 'Unassessed' %}
-            Schedule assessment before allocating training budget
+            Check this skill first, before booking any training
           {% elif gap.category == 'Safety & Compliance' %}
-            Priority safety refresher &mdash; mandatory before independent work
+            Safety refresher. Must be done before working alone
           {% else %}
-            Enrol in {{ gap.competency_name }} training
+            Book {{ gap.competency_name }} training ({{ gap.shortfall }} level{{ 's' if gap.shortfall != 1 }} to go)
+          {% endif %}
+          {% set for_skill = assignments|selectattr('competency_id', 'equalto', gap.competency_id)|list %}
+          {% if for_skill %}
+          <div style="margin-top:4px; font-size:12.5px; font-weight:700; color:var(--accent);">
+            {{ for_skill|selectattr('status', 'equalto', 'passed')|list|length }} of {{ for_skill|length }} exercise{{ 's' if for_skill|length != 1 }} done
+          </div>
+          {% endif %}
+          {% if can_assess and gap.status.value == 'Gap' %}
+          <div style="margin-top:6px;"><a class="btn sec sm" href="/exercises/new?employee={{ employee.id }}&competency={{ gap.competency_id }}">{{ icon('plus', 13) }} Create exercise</a></div>
           {% endif %}
         </td>
       </tr>
       {% else %}
-      <tr><td colspan="7">No gaps &mdash; every required competency has been met.</td></tr>
+      <tr><td colspan="5">Nothing to work on. Every required skill has been met.</td></tr>
       {% endfor %}
     </tbody>
   </table>
 </div>
+
+{% if assignments %}
+<h2>Training exercises ({{ assignments|selectattr('status', 'equalto', 'passed')|list|length }} of {{ assignments|length }} done)</h2>
+<div class="card">
+  <table>
+    <thead><tr><th>Exercise</th><th>Skill</th><th>Due</th><th>Result</th><th></th></tr></thead>
+    <tbody>
+      {% for a in assignments %}
+      <tr>
+        <td><strong>{{ a.title }}</strong> <span class="tag">{{ 'Quiz' if a.kind == 'quiz' else 'Read' }}</span></td>
+        <td>{{ a.competency_name }}</td>
+        <td>{{ a.due_date or '-' }}</td>
+        <td>
+          {% if a.status == 'passed' %}<span class="pill ok">Completed{% if a.kind == 'quiz' %} &middot; {{ a.score }}%{% endif %}</span> <small style="color:var(--muted);">{{ a.completed_at }}</small>
+          {% elif a.status == 'failed' %}<span class="pill gap">Not passed &middot; {{ a.score }}%</span>
+          {% else %}<span class="pill un">Not started</span>{% endif %}
+        </td>
+        <td style="text-align:right;">
+          {% if a.status != 'passed' and is_own_profile %}
+          <a class="btn sm" href="/training/{{ a.id }}">{{ 'Try again' if a.status == 'failed' else 'Start' }}</a>
+          {% elif a.status == 'passed' and can_assess %}
+          <a class="btn sec sm" href="/assess/{{ employee.id }}?focus={{ a.competency_id }}">Re-assess</a>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<h2>Skill chart {{ tip('Orange shape = current level. Dashed outline = what the job requires. Where the orange reaches the dashed line, the requirement is met. Hollow dots = not checked yet.') }}</h2>
+<div class="card chart">
+  <img src="/employee/{{ employee.id }}/chart.svg?size=1000" alt="Competency spider chart for {{ employee.full_name }}">
+</div>
+
+<details class="more">
+  <summary>Show all {{ profile.gaps|length }} skills in detail</summary>
+  <div class="card" style="margin-top:8px;">
+    <table>
+      <thead>
+        <tr>
+          <th>Skill</th><th>Category</th>
+          <th class="num">Now</th><th class="num">Required</th>
+          <th class="num">Now %</th><th class="num">Required %</th>
+          <th>Result</th><th>How urgent</th>
+          <th class="num">Levels short {{ tip('How many rating levels below the requirement. 0 means the requirement is met.') }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for gap in profile.gaps %}
+        <tr>
+          <td>{{ gap.competency_name }}</td>
+          <td><span class="tag">{{ gap.category }}</span></td>
+          <td class="num">{{ 'Not checked' if gap.rating_score is none else gap.rating_score }}</td>
+          <td class="num">{{ gap.required_score }}</td>
+          <td class="num">{{ '-' if gap.current_percentage is none else gap.current_percentage ~ '%' }}</td>
+          <td class="num">{{ gap.required_percentage }}%</td>
+          <td><span class="pill {{ 'ok' if gap.status.value == 'Achieved' else 'un' if gap.status.value == 'Unassessed' else 'gap' }}">{{ PLAIN_STATUS.get(gap.status.value, gap.status.value) }}</span></td>
+          <td>{% if gap.is_actionable %}<span class="pill {{ gap.priority.value|lower }}">{{ PLAIN_PRIORITY.get(gap.priority.value, gap.priority.value) }}</span>{% else %}-{% endif %}</td>
+          <td class="num">{{ gap.shortfall if gap.is_actionable else 0 }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</details>
 
 <div class="grid two">
   <div>
     <h2>Assessment History</h2>
     <div class="card">
       <table>
-        <thead><tr><th>Date</th><th>Cycle</th><th>Assessor</th><th class="num">Score</th><th class="num">Overall</th></tr></thead>
+        <thead><tr><th>Date</th><th>Cycle</th><th>Assessor</th><th class="num">Points</th><th class="num">Overall</th></tr></thead>
         <tbody>
           {% for a in profile.assessments %}
           <tr>
@@ -127,7 +215,7 @@
             <td class="num">{{ '%.1f'|format(a.overall_percentage) }}%</td>
           </tr>
           {% else %}
-          <tr><td colspan="5">No assessments recorded.</td></tr>
+          <tr><td colspan="5">No assessments yet.{% if can_assess %} <a href="/assess/{{ employee.id }}">Start the first one</a>.{% endif %}</td></tr>
           {% endfor %}
         </tbody>
       </table>
@@ -143,7 +231,7 @@
           <tr><td>{{ t.completion_date }}</td><td>{{ t.title }}</td>
               <td>{{ t.provider or '-' }}</td><td>{{ t.status }}</td></tr>
           {% else %}
-          <tr><td colspan="4">No training recorded.</td></tr>
+          <tr><td colspan="4">No training recorded yet.</td></tr>
           {% endfor %}
         </tbody>
       </table>
@@ -151,9 +239,12 @@
   </div>
 </div>
 
-<p style="margin-top:24px">
-  <a class="btn" href="/assess/{{ employee.id }}">Record a new assessment</a>
-  <a class="btn sec" href="/reports/individual/download?employee={{ employee.id }}&fmt=pdf">Download individual report (PDF)</a>
-  <a class="btn sec" href="/reports/individual/download?employee={{ employee.id }}&fmt=xlsx">Excel</a>
-</p>
+{% if can_assess %}
+<div class="btn-row" style="margin-top:24px">
+  <a class="btn" href="/assess/{{ employee.id }}">{{ icon('clipboard', 15) }} Record a new assessment</a>
+  {% if role == 'admin' %}<a class="btn sec" href="/admin?tab=training-setup">{{ icon('graduation', 15) }} Schedule / Log Training</a>{% endif %}
+  <a class="btn sec" href="/reports/individual/download?employee={{ employee.id }}&fmt=pdf">{{ icon('download', 15) }} Download report (PDF)</a>
+  <a class="btn sec" href="/reports/individual/download?employee={{ employee.id }}&fmt=xlsx">{{ icon('report', 15) }} Excel</a>
+</div>
+{% endif %}
 {% endblock %}

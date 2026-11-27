@@ -1,0 +1,75 @@
+{# Plant Setup · Step 1: Departments #}
+<div class="toolbar">
+  <div>
+    <h3 style="margin:0;">Departments</h3>
+    <div style="color:var(--muted); font-size:13px;">The plant areas people belong to. Add these first, then job positions, then people.</div>
+  </div>
+  <button type="button" class="btn" onclick="openDepartment()">{{ icon('plus', 15) }} Add department</button>
+</div>
+
+<div class="table-wrap">
+<table>
+  <thead>
+    <tr>
+      <th>Department</th>
+      <th>Code {{ tip('Short code used in employee numbers, for example EMP/CRU/0106.') }}</th>
+      <th>Head of department</th>
+      <th class="num">Job positions</th>
+      <th class="num">Active people</th>
+      <th>Status</th>
+      <th style="text-align:right">Actions</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for d in department_records %}
+    <tr style="{{ 'opacity:.6;' if not d.is_active }}">
+      <td><strong>{{ d.name }}</strong></td>
+      <td><code>{{ d.code or '-' }}</code></td>
+      <td>{{ d.head or '-' }}</td>
+      <td class="num">{{ d.position_count }}</td>
+      <td class="num">{% if d.people_count %}<a href="/?view=all&dept={{ d.name|urlencode }}">{{ d.people_count }}</a>{% else %}0{% endif %}</td>
+      <td><span class="pill {{ 'ok' if d.is_active else 'un' }}">{{ 'Active' if d.is_active else 'Not in use' }}</span></td>
+      <td>
+        <div class="btn-row" style="justify-content:flex-end;">
+          <button type="button" class="btn sec sm"
+                  data-id="{{ d.id }}" data-name="{{ d.name }}" data-code="{{ d.code }}" data-head="{{ d.head }}"
+                  onclick="openDepartment(this)">Edit</button>
+          <form method="post" action="/admin/departments/active" style="margin:0;">
+            <input type="hidden" name="id" value="{{ d.id }}">
+            <input type="hidden" name="active" value="{{ '0' if d.is_active else '1' }}">
+            <button type="submit" class="btn sec sm">{{ 'Deactivate' if d.is_active else 'Reactivate' }}</button>
+          </form>
+        </div>
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="7" style="text-align:center; padding:28px;">
+      No departments yet. <a href="#" onclick="openDepartment(); return false;">Add the first one</a>.
+    </td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+
+<dialog id="dlg-department" class="dlg">
+  <form method="post" action="/admin/departments/save">
+    <input type="hidden" name="id">
+    <h3 data-title>Add department</h3>
+    <label>Department name
+      <input type="text" name="name" required maxlength="120" placeholder="e.g. Kiln &amp; Clinker Cooler Maintenance">
+    </label>
+    <div class="grid two">
+      <label>Short code {{ tip('2 to 4 letters, used in employee numbers. Leave empty and one is chosen for you.') }}
+        <input type="text" name="code" maxlength="6" placeholder="e.g. KLN" style="text-transform:uppercase;">
+      </label>
+      <label>Head of department (optional)
+        <input type="text" name="head" maxlength="120" placeholder="Name">
+      </label>
+    </div>
+    <p class="hint" data-rename-hint hidden>Renaming also updates everyone and every job position in this department.</p>
+    <div class="dlg-actions">
+      <button type="button" class="btn sec" onclick="this.closest('dialog').close()">Cancel</button>
+      <button type="submit" class="btn">{{ icon('check', 15) }} Save department</button>
+    </div>
+  </form>
+</dialog>

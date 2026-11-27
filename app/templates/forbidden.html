@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Access Denied &middot; Hume Cement TPM Competency{% endblock %}
+{% block content %}
+<div class="card" style="max-width:560px; margin:48px auto; text-align:center; padding:36px 28px;">
+  <div style="color:var(--brand); margin-bottom:10px;">{{ icon('lock', 40) }}</div>
+  <h1 style="margin:0 0 8px; font-size:26px; text-transform:uppercase;">Access Denied</h1>
+  <p style="margin:0 0 20px; color:var(--muted);">
+    Your account does not have permission to open this page.
+    If you need it for your work, please ask the TPM coordinator or system administrator.
+  </p>
+  <div class="btn-row" style="justify-content:center;">
+    <a class="btn" href="/">{{ icon('arrow-right', 15) }} Back to my home page</a>
+    <a class="btn sec" href="/opl">{{ icon('book', 15) }} OPL Library</a>
+  </div>
+</div>
+{% endblock %}

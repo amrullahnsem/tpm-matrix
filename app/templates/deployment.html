@@ -5,12 +5,12 @@
 {% block content %}
 <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
   <div>
-    <h1 style="font-size:20px; margin:0 0 4px; color:var(--ink);">Production Deployment & Operations Center</h1>
+    <h1 style="font-size:20px; margin:0 0 4px; color:var(--ink);">EFLOW System Administration &amp; Operations Center</h1>
     <div style="color:var(--muted); font-size:13px;">Pre-flight system diagnostics, deployment playbooks, and administrative maintenance.</div>
   </div>
   <div style="display:flex; gap:8px;">
-    <a href="/deployment/backup/db" class="btn" style="background:#1e7e34;">&#128190; Download DB Backup</a>
-    <a href="/deployment/download/mysql-script" class="btn sec">&#128451; Export MySQL Script</a>
+    <a href="/deployment/backup/db" class="btn">{{ icon('download', 15) }} Download DB Backup</a>
+    <a href="/deployment/download/mysql-script" class="btn sec">{{ icon('database', 15) }} Export MySQL Script</a>
   </div>
 </div>
 
@@ -31,31 +31,31 @@
   </div>
 
   <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));">
-    <div style="background:#f8fafc; border:1px solid var(--line); border-radius:6px; padding:12px;">
+    <div style="background:var(--surface-2); border:1px solid var(--line); border-radius:6px; padding:12px;">
       <div style="font-size:11px; text-transform:uppercase; color:var(--muted); font-weight:600;">Server & Environment</div>
       <div style="font-size:16px; font-weight:700; margin:6px 0 4px;">Python {{ sys_info.python_version }}</div>
       <div style="font-size:12px; color:var(--ink);">OS: <strong>{{ sys_info.os_platform }}</strong></div>
       <div style="font-size:11px; color:var(--muted); margin-top:4px;">PID: {{ sys_info.pid }} &middot; Host: {{ sys_info.host }}:{{ sys_info.port }}</div>
     </div>
 
-    <div style="background:#f8fafc; border:1px solid var(--line); border-radius:6px; padding:12px;">
+    <div style="background:var(--surface-2); border:1px solid var(--line); border-radius:6px; padding:12px;">
       <div style="font-size:11px; text-transform:uppercase; color:var(--muted); font-weight:600;">Database Engine</div>
       <div style="font-size:16px; font-weight:700; margin:6px 0 4px; display:flex; align-items:center; gap:8px;">
-        SQLite 3
+        {{ db_info.engine_display }}
         <span class="pill ok" style="font-size:10px;">Connected</span>
       </div>
       <div style="font-size:12px; color:var(--ink);">Size: <strong>{{ db_info.size_formatted }}</strong> ({{ db_info.tables_count }} tables)</div>
       <div style="font-size:11px; color:var(--muted); margin-top:4px;" title="{{ db_info.path }}">{{ db_info.filename }}</div>
     </div>
 
-    <div style="background:#f8fafc; border:1px solid var(--line); border-radius:6px; padding:12px;">
+    <div style="background:var(--surface-2); border:1px solid var(--line); border-radius:6px; padding:12px;">
       <div style="font-size:11px; text-transform:uppercase; color:var(--muted); font-weight:600;">Data Records</div>
       <div style="font-size:16px; font-weight:700; margin:6px 0 4px;">{{ db_info.employees_count }} Employees</div>
       <div style="font-size:12px; color:var(--ink);">{{ db_info.competencies_count }} Competencies &middot; {{ db_info.requirements_count }} Requirements</div>
       <div style="font-size:11px; color:var(--muted); margin-top:4px;">{{ db_info.assessments_count }} Assessments recorded</div>
     </div>
 
-    <div style="background:#f8fafc; border:1px solid var(--line); border-radius:6px; padding:12px;">
+    <div style="background:var(--surface-2); border:1px solid var(--line); border-radius:6px; padding:12px;">
       <div style="font-size:11px; text-transform:uppercase; color:var(--muted); font-weight:600;">Storage & Reports</div>
       <div style="font-size:16px; font-weight:700; margin:6px 0 4px; display:flex; align-items:center; gap:8px;">
         {{ reports_info.files_count }} Reports Ready
@@ -75,11 +75,14 @@
   </div>
 
   <div class="tabs">
-    <button class="tab-btn active" onclick="showTab(event, 'tab-windows')">&#128187; Windows Service (Hume Server)</button>
-    <button class="tab-btn" onclick="showTab(event, 'tab-docker')">&#128011; Docker / Container</button>
-    <button class="tab-btn" onclick="showTab(event, 'tab-linux')">&#128039; Linux VM (Nginx + Systemd)</button>
-    <button class="tab-btn" onclick="showTab(event, 'tab-env')">&#9881; Environment Configuration</button>
+    <button class="tab-btn active" onclick="showTab(event, 'tab-windows')">{{ icon('monitor', 15) }} Windows Service (Hume Server)</button>
+    <button class="tab-btn" onclick="showTab(event, 'tab-ldap')">{{ icon('users', 15) }} Active Directory &amp; LDAP</button>
+    <button class="tab-btn" onclick="showTab(event, 'tab-mysql')">{{ icon('database', 15) }} MySQL Server &amp; HeidiSQL</button>
+    <button class="tab-btn" onclick="showTab(event, 'tab-docker')">{{ icon('box', 15) }} Docker / Container</button>
+    <button class="tab-btn" onclick="showTab(event, 'tab-linux')">{{ icon('terminal', 15) }} Linux VM (Nginx + Systemd)</button>
+    <button class="tab-btn" onclick="showTab(event, 'tab-env')">{{ icon('settings', 15) }} Environment Configuration</button>
   </div>
+
 
   <!-- TAB 1: Windows Service -->
   <div id="tab-windows" class="tab-pane active">
@@ -142,8 +145,126 @@ Start-ScheduledTask -TaskName "EflowTpmMatrix"</pre>
     </div>
   </div>
 
+  <!-- TAB: Active Directory & LDAP -->
+  <div id="tab-ldap" class="tab-pane">
+    <div class="note" style="margin-bottom:14px;">
+      <strong>Hume Active Directory &amp; LDAP Integration:</strong> Connects supervisors to the corporate Windows domain (<code>hume.net:389</code>) with search base <code>DC=hume,DC=net</code> for single sign-on and verified assessment signatures.
+    </div>
+
+    <div style="display:flex; gap:12px; align-items:center; margin-bottom:16px;">
+      <a href="/admin/ldap" class="btn" style="padding:9px 16px;">Open Full LDAP Setup &amp; Test Console &rarr;</a>
+      <a href="/login" class="btn sec" style="padding:9px 16px;">Open Domain Login Screen</a>
+    </div>
+
+    <h3 style="font-size:14px; margin:16px 0 8px;">Active Directory Parameters (<code>hume.net</code>)</h3>
+    <table style="margin-bottom:16px;">
+      <thead>
+        <tr><th>Variable</th><th>Default Value</th><th>Production Setting</th><th>Description</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>LDAP_ENABLED</code></td>
+          <td><code>true</code></td>
+          <td><code>true</code></td>
+          <td>Enable/disable domain authentication</td>
+        </tr>
+        <tr>
+          <td><code>LDAP_HOST</code></td>
+          <td><code>hume.net</code></td>
+          <td><code>hume.net</code> or DC IP address</td>
+          <td>Active Directory Domain Controller address</td>
+        </tr>
+        <tr>
+          <td><code>LDAP_PORT</code></td>
+          <td><code>389</code></td>
+          <td><code>389</code> (Plain) or <code>636</code> (LDAPS)</td>
+          <td>LDAP communication port</td>
+        </tr>
+        <tr>
+          <td><code>LDAP_BASE_DN</code></td>
+          <td><code>DC=hume,DC=net</code></td>
+          <td><code>DC=hume,DC=net</code></td>
+          <td>User search root distinguished name</td>
+        </tr>
+        <tr>
+          <td><code>LDAP_DOMAIN</code></td>
+          <td><code>hume.net</code></td>
+          <td><code>hume.net</code></td>
+          <td>UPN domain suffix (e.g. <code>user@hume.net</code>)</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3 style="font-size:14px; margin:20px 0 8px;">CLI Connectivity Test</h3>
+    <p style="font-size:13px; margin:4px 0 8px; color:var(--ink);">
+      Verify that the server can bind and reach the domain controller over port 389:
+    </p>
+    <div class="code-box">
+      <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+      <pre># Run Python LDAP test probe
+python -c "from app.auth import check_ldap_connection; import pprint; pprint.pprint(check_ldap_connection())"</pre>
+    </div>
+  </div>
+
+  <!-- TAB: MySQL & HeidiSQL -->
+  <div id="tab-mysql" class="tab-pane">
+    <div class="note" style="margin-bottom:14px;">
+      <strong>MySQL / MariaDB Integration:</strong> Connect the web application to a centralized MySQL server on the Hume Cement network, allowing concurrent access across multiple plants and direct table management in <strong>HeidiSQL</strong> or <strong>DBeaver</strong>.
+    </div>
+
+    <h3 style="font-size:14px; margin:16px 0 8px;">Step 1: Create MySQL Database &amp; User</h3>
+    <p style="font-size:13px; margin:4px 0 8px; color:var(--ink);">
+      In HeidiSQL or MySQL command line, run the following to provision the schema and credentials:
+    </p>
+    <div class="code-box">
+      <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+      <pre>CREATE DATABASE IF NOT EXISTS `tpm_matrix` 
+  DEFAULT CHARACTER SET utf8mb4 
+  DEFAULT COLLATE utf8mb4_unicode_ci;
+
+CREATE USER IF NOT EXISTS 'tpm_user'@'%' IDENTIFIED BY 'tpm_password';
+GRANT ALL PRIVILEGES ON `tpm_matrix`.* TO 'tpm_user'@'%';
+FLUSH PRIVILEGES;</pre>
+    </div>
+
+    <h3 style="font-size:14px; margin:20px 0 8px;">Step 2: Import Schema &amp; Crusher Data</h3>
+    <p style="font-size:13px; margin:4px 0 8px; color:var(--ink);">
+      <strong>Method A (Automated Python Migration):</strong>
+    </p>
+    <div class="code-box">
+      <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+      <pre># In project root with your MySQL credentials set:
+python seed\migrate_mysql.py</pre>
+    </div>
+    <p style="font-size:13px; margin:8px 0 8px; color:var(--ink);">
+      <strong>Method B (HeidiSQL GUI Import):</strong>
+      <ol style="font-size:13px; margin:4px 0 12px 20px; color:var(--ink); line-height:1.6;">
+        <li>Open <strong>HeidiSQL</strong> and connect to your MySQL / MariaDB server.</li>
+        <li>Select the <code>tpm_matrix</code> database on the left panel.</li>
+        <li>Click <strong>File &rarr; Load SQL file...</strong> and choose <code>sql/mysql_schema.sql</code>.</li>
+        <li>Press <kbd>F9</kbd> or click <strong>Execute SQL</strong> to create all tables and import the Crusher matrix data.</li>
+      </ol>
+    </p>
+
+    <h3 style="font-size:14px; margin:20px 0 8px;">Step 3: Configure <code>.env</code> for MySQL</h3>
+    <p style="font-size:13px; margin:4px 0 8px; color:var(--ink);">
+      Create or update the <code>.env</code> file in your project root (<code>C:\eflow-tpm-matrix\.env</code>):
+    </p>
+    <div class="code-box">
+      <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+      <pre># Switch engine to MySQL
+DB_ENGINE=mysql
+MYSQL_HOST=127.0.0.1
+MYSQL_PORT=3306
+MYSQL_USER=tpm_user
+MYSQL_PASSWORD=tpm_password
+MYSQL_DATABASE=tpm_matrix</pre>
+    </div>
+  </div>
+
   <!-- TAB 2: Docker -->
   <div id="tab-docker" class="tab-pane">
+
     <div class="note" style="margin-bottom:14px;">
       <strong>Docker Container Deployment:</strong> Fully self-contained container with healthcheck probe on <code>/healthz</code> and isolated dependencies.
     </div>
@@ -287,11 +408,48 @@ WantedBy=multi-user.target</pre>
           <td>Server logging verbosity</td>
         </tr>
         <tr>
+          <td><code>DB_ENGINE</code></td>
+          <td><code>sqlite</code></td>
+          <td><code>mysql</code></td>
+          <td>Database engine: <code>mysql</code> (production server) or <code>sqlite</code> (embedded local file)</td>
+        </tr>
+        <tr>
+          <td><code>MYSQL_HOST</code></td>
+          <td><code>127.0.0.1</code></td>
+          <td><code>127.0.0.1</code> or host IP</td>
+          <td>MySQL / MariaDB host server address</td>
+        </tr>
+        <tr>
+          <td><code>MYSQL_PORT</code></td>
+          <td><code>3306</code></td>
+          <td><code>3306</code></td>
+          <td>MySQL listening port</td>
+        </tr>
+        <tr>
+          <td><code>MYSQL_USER</code></td>
+          <td><code>root</code></td>
+          <td><code>tpm_user</code></td>
+          <td>MySQL database username</td>
+        </tr>
+        <tr>
+          <td><code>MYSQL_PASSWORD</code></td>
+          <td><em>(empty)</em></td>
+          <td><code>your_password</code></td>
+          <td>MySQL user password</td>
+        </tr>
+        <tr>
+          <td><code>MYSQL_DATABASE</code></td>
+          <td><code>tpm_matrix</code></td>
+          <td><code>tpm_matrix</code></td>
+          <td>Target MySQL database name</td>
+        </tr>
+        <tr>
           <td><code>TPM_DATABASE_PATH</code></td>
           <td><code>data/tpm_matrix.db</code></td>
           <td><code>data/tpm_matrix.db</code></td>
-          <td>Absolute or relative path to SQLite database</td>
+          <td>Path to SQLite database (only used when <code>DB_ENGINE=sqlite</code>)</td>
         </tr>
+
         <tr>
           <td><code>TPM_REPORTS_DIR</code></td>
           <td><code>data/reports</code></td>
@@ -310,22 +468,22 @@ WantedBy=multi-user.target</pre>
   <div style="display:flex; flex-wrap:wrap; gap:12px;">
     <form action="/deployment/actions/reports" method="post" style="margin:0;">
       <button type="submit" class="btn sec" onclick="return confirm('Regenerate all 5 PDF and Excel reports now?');">
-        &#128260; Regenerate All Reports
+        {{ icon('refresh', 15) }} Regenerate All Reports
       </button>
     </form>
 
     <form action="/deployment/actions/migrate" method="post" style="margin:0;">
       <button type="submit" class="btn sec" onclick="return confirm('Apply any pending database migrations?');">
-        &#128736; Apply Migrations
+        {{ icon('tools', 15) }} Apply Migrations
       </button>
     </form>
 
     <a href="/deployment/backup/db" class="btn sec">
-      &#128190; Save Database Snapshot
+      {{ icon('download', 15) }} Save Database Snapshot
     </a>
 
     <a href="/docs" target="_blank" class="btn sec">
-      &#128214; Interactive API Docs (/docs)
+      {{ icon('book', 15) }} Interactive API Docs (/docs)
     </a>
   </div>
 </div>
@@ -346,7 +504,7 @@ function copyCode(btn) {
   navigator.clipboard.writeText(code).then(() => {
     const originalText = btn.innerText;
     btn.innerText = 'Copied!';
-    btn.style.background = '#1e7e34';
+    btn.style.background = 'var(--ok)';
     setTimeout(() => {
       btn.innerText = originalText;
       btn.style.background = '';

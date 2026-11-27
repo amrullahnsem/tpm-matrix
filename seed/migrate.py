@@ -87,9 +87,19 @@ def backfill(conn: sqlite3.Connection) -> None:
 
 
 def main() -> None:
+    db_engine = os.getenv("DB_ENGINE", "sqlite").lower()
+    if db_engine == "mysql":
+        try:
+            from seed.migrate_mysql import run_mysql_migration
+        except ImportError:
+            from migrate_mysql import run_mysql_migration
+        run_mysql_migration()
+        return
+
     conn = sqlite3.connect(DB_PATH)
     try:
         conn.execute("PRAGMA foreign_keys = ON")
+
         with conn:
             added = add_missing_columns(conn)
             for statement in INDEXES:

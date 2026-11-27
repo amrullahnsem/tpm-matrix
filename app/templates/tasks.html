@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}My Tasks &middot; Hume Cement TPM Competency{% endblock %}
+
+{% block hero %}
+{% set name = session_user.display_name or session_user.username %}
+<section class="hero">
+  <span class="eyebrow">{{ icon('check', 14) }} My Tasks &middot; {{ today.strftime('%d %b %Y') }}</span>
+  <h1>Welcome, {{ name }}</h1>
+  <p>
+    {% if counts.overdue %}<strong>{{ counts.overdue }} overdue.</strong> Start with the red items at the top.
+    {% elif counts.action %}You have <strong>{{ counts.action }} thing{{ 's' if counts.action != 1 }}</strong> waiting. The most urgent is at the top.
+    {% else %}Nothing is waiting for you right now.{% endif %}
+  </p>
+  <div class="kpis">
+    <div class="kpi {{ 'hot' if counts.action }}"><div class="v">{{ counts.action }}</div><div class="k">Waiting for you</div></div>
+    <div class="kpi"><div class="v">{{ counts.overdue }}</div><div class="k">Overdue {{ tip('The person was not assessed in the previous review cycle either.') }}</div></div>
+    <div class="kpi"><div class="v">{{ counts.soon }}</div><div class="k">Due soon {{ tip('Due within about a month, or needs attention now.') }}</div></div>
+    {% if progress.total %}
+    <div class="kpi"><div class="v">{{ progress.done }}<small>/{{ progress.total }}</small></div><div class="k">Team assessed in {{ cycle }}</div></div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}
+
+{% block content %}
+{% if progress.total %}
+<div class="card cycle-bar">
+  <strong>{{ cycle }} review</strong>
+  <div class="bar"><i class="{{ 'high' if progress.done == progress.total else 'mid' }}" style="width:{{ (100 * progress.done / progress.total)|round|int }}%"></i></div>
+  <span><strong>{{ progress.done }} of {{ progress.total }}</strong> people assessed</span>
+  <span style="color:var(--muted);">Cycle ends {{ cycle_end.strftime('%d %b %Y') }}
+    {{ tip('Everyone is assessed once every quarter. The bar fills as you save an assessment for each person in your team.') }}</span>
+</div>
+{% endif %}
+
+<div class="card flush">
+  {% for t in tasks %}
+  <div class="task {{ t.urgency }}">
+    <span class="t-ico">{{ icon(t.icon, 20) }}</span>
+    <div class="t-body">
+      <div class="t-title">{{ t.title }}</div>
+      <div class="t-detail">{{ t.detail }}</div>
+    </div>
+    {% if t.due_label %}<span class="t-due">{{ t.due_label }}</span>{% endif %}
+    <a class="btn {{ 'sec' if t.urgency == 'info' }}" href="{{ t.url }}">{{ t.action }}</a>
+  </div>
+  {% else %}
+  <div class="caught-up">
+    <div class="ring">{{ icon('check', 32) }}</div>
+    <h3 style="margin:0 0 4px; font-size:22px;">You're all caught up</h3>
+    <p style="margin:0 0 16px; color:var(--muted);">Nothing is waiting for you. New tasks appear here when an assessment falls due.</p>
+    <div class="btn-row" style="justify-content:center;">
+      {% if role_of(session_user) != 'viewer' %}<a class="btn sec" href="/">{{ icon('users', 15) }} Personnel</a>{% else %}<a class="btn sec" href="/me">{{ icon('user', 15) }} My profile</a>{% endif %}
+      <a class="btn sec" href="/opl">{{ icon('book', 15) }} OPL Library</a>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+{% if tasks %}
+<p class="hint">
+  Red = overdue. Amber = due soon. Grey = due later this cycle.
+  Everyone is assessed once per quarter; a task disappears as soon as it is done.
+</p>
+{% endif %}
+{% endblock %}

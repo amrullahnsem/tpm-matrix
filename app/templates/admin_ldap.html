@@ -1,0 +1,250 @@
+{% extends "base.html" %}
+{% block title %}Active Directory &amp; LDAP Setup &middot; Hume TPM Matrix{% endblock %}
+
+{% block content %}
+<div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:16px;">
+  <div>
+    <h2 style="margin:0 0 4px; border:none; padding:0; font-size:19px;">Active Directory &amp; LDAP Configuration</h2>
+    <p style="margin:0; font-size:13px; color:var(--muted);">
+      Manage corporate domain integration and single sign-on (SSO) for Hume maintenance supervisors.
+    </p>
+  </div>
+  <div>
+    <a href="/deployment" class="btn sec" style="font-size:12.5px;">&larr; Deployment Center</a>
+  </div>
+</div>
+
+{% if message %}
+<div class="alert success" style="margin-bottom:18px;">
+  <span>{{ message }}</span>
+  <button style="background:none; border:none; color:inherit; cursor:pointer;" onclick="this.parentElement.remove();">&times;</button>
+</div>
+{% endif %}
+
+{% if error %}
+<div class="alert" style="background:var(--bad-soft); color:var(--bad); border:1px solid var(--bad-line); margin-bottom:18px;">
+  <span><strong>Error:</strong> {{ error }}</span>
+  <button style="background:none; border:none; color:inherit; cursor:pointer;" onclick="this.parentElement.remove();">&times;</button>
+</div>
+{% endif %}
+
+<!-- LIVE STATUS CARD -->
+<div class="card" style="margin-bottom:20px;">
+  <div style="display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid var(--line); padding-bottom:12px; margin-bottom:14px;">
+    <h3 style="margin:0; font-size:14px; font-weight:600; display:flex; align-items:center; gap:8px;">
+      <span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:{{ 'var(--ok)' if ldap_status.status == 'connected' else 'var(--bad)' }};"></span>
+      Active Directory Domain Controller Status
+    </h3>
+    <button class="btn sec" onclick="runLdapTest()" id="test-btn" style="padding:5px 12px; font-size:12px;">
+      &#x21bb; Refresh Connection
+    </button>
+  </div>
+
+  <div class="grid three" style="margin-bottom:14px;">
+    <div class="stat" style="background:var(--surface-2); border-radius:6px; border:1px solid var(--line); padding:10px;">
+      <div class="v" style="font-size:20px; color:{{ 'var(--ok)' if ldap_status.status == 'connected' else 'var(--bad)' }};">
+        {{ ldap_status.status|capitalize }}
+      </div>
+      <div class="k">Connection Status</div>
+    </div>
+    <div class="stat" style="background:var(--surface-2); border-radius:6px; border:1px solid var(--line); padding:10px;">
+      <div class="v" style="font-size:20px; font-family:monospace; color:var(--brand);">
+        {{ ldap_status.host }}:{{ ldap_status.port }}
+      </div>
+      <div class="k">Domain Controller Target</div>
+    </div>
+    <div class="stat" style="background:var(--surface-2); border-radius:6px; border:1px solid var(--line); padding:10px;">
+      <div class="v" style="font-size:20px; color:var(--accent);">
+        {{ ldap_status.latency_ms or '--' }} ms
+      </div>
+      <div class="k">Bind Response Latency</div>
+    </div>
+  </div>
+
+  <dl class="meta" style="grid-template-columns:180px 1fr; gap:8px 16px; font-size:13px; margin:0;">
+    <dt>Search Base DN:</dt>
+    <dd style="font-family:monospace;">{{ ldap_status.base_dn }}</dd>
+
+    <dt>Primary Domain:</dt>
+    <dd style="font-family:monospace;">{{ ldap_status.domain }}</dd>
+
+    <dt>Encryption / Security:</dt>
+    <dd>{{ 'LDAPS (SSL/TLS encrypted on Port 636)' if ldap_status.use_ssl else 'Plain LDAP (Port 389)' }}</dd>
+
+    <dt>Active Naming Contexts:</dt>
+    <dd style="font-family:monospace; font-size:12px; color:var(--ink);">
+      {% for nc in ldap_status.naming_contexts %}
+        <span class="tag" style="margin:2px 3px 2px 0;">{{ nc }}</span>
+      {% else %}
+        <span style="color:var(--muted);">&mdash;</span>
+      {% endfor %}
+    </dd>
+  </dl>
+</div>
+
+<div class="grid two" style="margin-bottom:20px;">
+  <!-- CONFIGURATION FORM -->
+  <div class="card">
+    <h3 style="margin:0 0 14px; font-size:14px; font-weight:600;">LDAP &amp; Domain Parameters</h3>
+    <form method="post" action="/admin/ldap/save">
+      <div style="margin-bottom:12px;">
+        <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px;">LDAP Host / IP</label>
+        <input type="text" name="ldap_host" value="{{ config.LDAP_HOST }}" required style="width:100%; box-sizing:border-box;">
+        <span style="font-size:11px; color:var(--muted);">Domain controller FQDN (e.g. <code>hume.net</code>) or server IP.</span>
+      </div>
+
+      <div class="grid two" style="margin-bottom:12px;">
+        <div>
+          <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px;">Port</label>
+          <input type="text" name="ldap_port" value="{{ config.LDAP_PORT }}" required style="width:100%; box-sizing:border-box;">
+        </div>
+        <div>
+          <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px;">Domain Name</label>
+          <input type="text" name="ldap_domain" value="{{ config.LDAP_DOMAIN }}" required style="width:100%; box-sizing:border-box;">
+        </div>
+      </div>
+
+      <div style="margin-bottom:12px;">
+        <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px;">Search Base DN</label>
+        <input type="text" name="ldap_base_dn" value="{{ config.LDAP_BASE_DN }}" required style="width:100%; box-sizing:border-box; font-family:monospace;">
+        <span style="font-size:11px; color:var(--muted);">Root DN for user accounts, e.g. <code>DC=hume,DC=net</code>.</span>
+      </div>
+
+      <div style="margin-bottom:16px;">
+        <label style="display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer;">
+          <input type="checkbox" name="ldap_use_ssl" value="true" {% if config.LDAP_USE_SSL %}checked{% endif %}>
+          <span>Enable LDAPS (SSL/TLS encryption)</span>
+        </label>
+      </div>
+
+      <h4 style="margin:16px 0 10px; font-size:13px; font-weight:600; border-top:1px solid var(--line); padding-top:12px;">
+        Local Emergency Fallback Account
+      </h4>
+
+      <div class="grid two" style="margin-bottom:16px;">
+        <div>
+          <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px;">Admin Username</label>
+          <input type="text" name="local_admin_user" value="{{ config.LOCAL_ADMIN_USER }}" required style="width:100%; box-sizing:border-box;">
+        </div>
+        <div>
+          <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px;">Admin Password</label>
+          <input type="password" name="local_admin_password" value="{{ config.LOCAL_ADMIN_PASSWORD }}" required style="width:100%; box-sizing:border-box;">
+        </div>
+      </div>
+
+      <button type="submit" class="btn" style="width:100%; padding:10px;">Save Configuration to .env</button>
+    </form>
+  </div>
+
+  <!-- TEST CREDENTIAL TOOL -->
+  <div>
+    <div class="card" style="margin-bottom:16px;">
+      <h3 style="margin:0 0 12px; font-size:14px; font-weight:600;">Test Active Directory Authentication</h3>
+      <p style="font-size:12.5px; color:var(--muted); margin:0 0 12px;">
+        Enter any Hume domain credentials below to verify user bind and attribute retrieval:
+      </p>
+
+      <div style="margin-bottom:10px;">
+        <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px;">Username</label>
+        <input type="text" id="test-username" placeholder="e.g. mohd.ali or mohd.ali@hume.net" style="width:100%; box-sizing:border-box;">
+      </div>
+
+      <div style="margin-bottom:14px;">
+        <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px;">Password</label>
+        <input type="password" id="test-password" placeholder="Domain password" style="width:100%; box-sizing:border-box;">
+      </div>
+
+      <button type="button" class="btn sec" onclick="runCredentialTest()" style="width:100%; padding:9px;">
+        Test Authenticate User
+      </button>
+
+      <div id="test-result" style="display:none; margin-top:14px; padding:12px; border-radius:5px; font-size:12.5px;"></div>
+    </div>
+
+    <!-- QUICK REFERENCE CARD -->
+    <div class="card">
+      <h3 style="margin:0 0 10px; font-size:14px; font-weight:600;">Active Directory Setup Notes</h3>
+      <ul style="margin:0; padding-left:18px; font-size:12.5px; line-height:1.6; color:var(--ink);">
+        <li><strong>Port 389:</strong> Standard LDAP communication (currently live and responsive).</li>
+        <li><strong>UPN Formats:</strong> Users can log in as <code>username</code>, <code>username@hume.net</code>, or <code>HUME\username</code>.</li>
+        <li><strong>Automatic Attributes:</strong> The system automatically extracts <code>displayName</code>, <code>mail</code>, and <code>department</code> to populate supervisor assessment signatures.</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+function runLdapTest() {
+  const btn = document.getElementById('test-btn');
+  btn.disabled = true;
+  btn.textContent = 'Testing...';
+  fetch('/api/auth/ldap-status')
+    .then(r => r.json())
+    .then(data => {
+      btn.disabled = false;
+      btn.textContent = '\u21bb Refresh Connection';
+      if (data.status === 'connected') {
+        alert('Active Directory Connected!\nHost: ' + data.host + ':' + data.port + '\nLatency: ' + data.latency_ms + 'ms\nBase DN: ' + data.base_dn);
+        location.reload();
+      } else {
+        alert('Connection error:\n' + (data.error || 'Domain controller unreachable'));
+      }
+    })
+    .catch(err => {
+      btn.disabled = false;
+      btn.textContent = '\u21bb Refresh Connection';
+      alert('Network error testing LDAP: ' + err);
+    });
+}
+
+function runCredentialTest() {
+  const user = document.getElementById('test-username').value.trim();
+  const pass = document.getElementById('test-password').value;
+  const resBox = document.getElementById('test-result');
+
+  if (!user || !pass) {
+    alert('Please enter both username and password to test.');
+    return;
+  }
+
+  resBox.style.display = 'block';
+  resBox.style.background = 'var(--surface-3)';
+  resBox.style.color = 'var(--ink)';
+  resBox.innerHTML = '<em>Authenticating against Hume Active Directory...</em>';
+
+  fetch('/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: user, password: pass })
+  })
+  .then(res => res.json())
+  .then(data => {
+    if (data.status === 'ok') {
+      resBox.style.background = 'var(--ok-soft)';
+      resBox.style.color = 'var(--ok)';
+      resBox.style.border = '1px solid var(--ok-line)';
+      resBox.innerHTML = '<strong>&#10004; Authentication Succeeded!</strong><br>' +
+        'Name: <strong>' + (data.user.display_name || '-') + '</strong><br>' +
+        'Username: ' + data.user.username + '<br>' +
+        'Email: ' + (data.user.email || '-') + '<br>' +
+        'Department: ' + (data.user.department || '-') + '<br>' +
+        'Source: ' + data.user.source.toUpperCase();
+    } else {
+      resBox.style.background = 'var(--bad-soft)';
+      resBox.style.color = 'var(--bad)';
+      resBox.style.border = '1px solid var(--bad-line)';
+      resBox.innerHTML = '<strong>&#10008; Authentication Failed:</strong> ' + (data.error || 'Invalid credentials');
+    }
+  })
+  .catch(err => {
+    resBox.style.background = 'var(--bad-soft)';
+    resBox.style.color = 'var(--bad)';
+    resBox.style.border = '1px solid var(--bad-line)';
+    resBox.innerHTML = '<strong>Error connecting to server:</strong> ' + err;
+  });
+}
+</script>
+{% endblock %}

@@ -20,20 +20,7 @@ from app.scoring import GapStatus, Priority
 CRUSHER = "Crusher Maintenance"
 
 
-@pytest.fixture()
-def repo(tmp_path: Path) -> Repository:
-    target = tmp_path / "matrix.db"
-    shutil.copy(DB_PATH, target)
-    return Repository(target)
 
-
-@pytest.fixture()
-def client(repo: Repository, monkeypatch: pytest.MonkeyPatch) -> TestClient:
-    import app.server as server
-
-    monkeypatch.setattr(server, "repo", repo)
-    monkeypatch.setattr(server, "OUTPUT_DIR", repo.db_path.parent / "reports")
-    return TestClient(server.app)
 
 
 class TestSchemaAndSeed:
@@ -312,6 +299,40 @@ class TestApi:
         assert page.count("data-comp=") >= 23
         assert "live-pct" in page
 
+    def test_submit_assessment_form_success(self, client: TestClient):
+        res = client.post(
+            "/assess/emp-101",
+            data={
+                "cycle_name": "2026 Q4 Periodic Review",
+                "assessment_date": "2026-10-19",
+                "assessor_name": "Senior Supervisor",
+                "remarks": "Reviewed competencies",
+                "rating_comp-1": "5",
+                "rating_comp-2": "4",
+            },
+        )
+        assert res.status_code == 200
+        assert "Assessment saved." in res.text
+
+    def test_submit_assessment_form_amend_and_clear_removed(self, client: TestClient, repo: Repository):
+        res = client.post(
+            "/assess/emp-101",
+            data={
+                "cycle_name": "2026 Q4 Periodic Review",
+                "assessment_date": "2026-10-19",
+                "assessor_name": "Senior Supervisor",
+                "rating_comp-1": "3",
+                "removed_competencies": "comp-2",
+            },
+        )
+        assert res.status_code == 200
+        assert "Assessment saved." in res.text
+        with repo.connect() as conn:
+            r1 = conn.execute("SELECT rating FROM employee_current_scores WHERE employee_id='emp-101' AND competency_id='comp-1'").fetchone()
+            assert r1[0] == 3
+            r2 = conn.execute("SELECT rating FROM employee_current_scores WHERE employee_id='emp-101' AND competency_id='comp-2'").fetchone()
+            assert r2 is None
+
     def test_preview_endpoint_matches_engine(self, client: TestClient):
         response = client.post(
             "/api/scoring/preview",
@@ -447,4 +468,136 @@ class TestApiCasing:
         assert set(employee) <= set(profile["employee"])
         assert employee["employeeNumber"] == profile["employee"]["employeeNumber"]
         assert profile["assessments"][0]["assessmentDate"]
+
+    def test_get_assessment_and_scores_endpoint(self, client: TestClient):
+        # Create an assessment first
+        res = client.post(
+            "/api/assessments",
+            json={"employeeId": "emp-101", "assessorName": "Aziz", "cycleName": "2026 Q3",
+                  "ratings": {"comp-101": 5, "comp-102": 4}},
+        ).json()
+        ass_id = res["assessment"]["id"]
+
+        # Fetch assessment details
+        detail = client.get(f"/api/assessments/{ass_id}")
+        assert detail.status_code == 200
+        data = detail.json()
+        assert data["assessment"]["id"] == ass_id
+        assert len(data["scores"]) == 2
+        assert {s["competencyId"] for s in data["scores"]} == {"comp-101", "comp-102"}
+
+    def test_get_employee_assessments_endpoint(self, client: TestClient):
+        res = client.get("/api/employees/emp-101/assessments")
+        assert res.status_code == 200
+        data = res.json()
+        assert data["employeeId"] == "emp-101"
+        assert isinstance(data["assessments"], list)
+
+    def test_health_check_status_codes(self, client: TestClient, monkeypatch: pytest.MonkeyPatch):
+        import app.server as server
+
+        # Healthy
+        res = client.get("/healthz")
+        assert res.status_code == 200
+        assert res.json()["status"] == "ok"
+        assert res.json()["database"] == "connected"
+
+        # Simulated DB failure
+        class BrokenRepo:
+            engine = "sqlite"
+            def connect(self):
+                raise RuntimeError("DB connection failed")
+
+        monkeypatch.setattr(server, "repo", BrokenRepo())
+        res_fail = client.get("/healthz")
+        assert res_fail.status_code == 503
+        assert res_fail.json()["status"] == "degraded"
+        assert res_fail.json()["database"] == "disconnected"
+
+    def test_dynamic_report_regeneration_action(self, client: TestClient):
+        res = client.post("/deployment/actions/reports", follow_redirects=False)
+        assert res.status_code == 303
+        assert "/deployment?msg=" in res.headers["location"]
+
+    def test_auth_endpoints(self, anon_client: TestClient):
+        client = anon_client
+        # 1. LDAP status endpoint
+        ldap_status = client.get("/api/auth/ldap-status")
+        assert ldap_status.status_code == 200
+        assert "host" in ldap_status.json()
+
+        # 2. Initially not authenticated
+        me = client.get("/api/auth/me")
+        assert me.status_code == 200
+        assert me.json()["authenticated"] is False
+
+        # 3. Login with local admin
+        login = client.post(
+            "/api/auth/login",
+            json={"username": "admin", "password": "admin123"},
+        )
+        assert login.status_code == 200
+        assert login.json()["status"] == "ok"
+        assert login.json()["user"]["username"] == "admin"
+
+        # 4. Authenticated profile check (session cookie persisted by test client)
+        me_after = client.get("/api/auth/me")
+        assert me_after.status_code == 200
+        assert me_after.json()["authenticated"] is True
+        assert me_after.json()["user"]["role"] == "admin"
+
+        # 5. Logout
+        logout = client.post("/api/auth/logout")
+        assert logout.status_code == 200
+        assert logout.json()["status"] == "logged_out"
+
+    def test_html_auth_and_admin_ldap_views(self, anon_client: TestClient):
+        client = anon_client
+        # 1. Login page
+        res = client.get("/login")
+        assert res.status_code == 200
+        assert "Sign In" in res.text
+
+        # 2. Invalid login via HTML form
+        fail_login = client.post(
+            "/login",
+            data={"username": "wronguser", "password": "wrongpassword", "next": "/"},
+        )
+        assert fail_login.status_code == 401
+        assert "Invalid Active Directory" in fail_login.text
+
+        # 3. Successful login via HTML form
+        ok_login = client.post(
+            "/login",
+            data={"username": "admin", "password": "admin123", "next": "/deployment"},
+            follow_redirects=False,
+        )
+        assert ok_login.status_code == 303
+        assert ok_login.headers["location"] == "/deployment"
+        assert "tpm_session=" in ok_login.headers.get("set-cookie", "")
+
+        # 4. Admin portal and LDAP / deployment routes
+        admin_page = client.get("/admin")
+        assert admin_page.status_code == 200
+        assert "Plant Setup" in admin_page.text
+        assert "Active Directory" in admin_page.text
+
+        system_page = client.get("/admin/system")
+        assert system_page.status_code == 200
+        assert "EFLOW System Administration" in system_page.text
+        assert "Active Directory" in system_page.text
+
+        ldap_page = client.get("/admin/ldap")
+        assert ldap_page.status_code == 200
+        assert "hume.net" in ldap_page.text
+
+        deploy_page = client.get("/deployment")
+        assert deploy_page.status_code == 200
+        assert "EFLOW System Administration" in deploy_page.text
+
+        # 5. Logout via HTML
+        logout_res = client.get("/logout", follow_redirects=False)
+        assert logout_res.status_code == 303
+        assert "/login" in logout_res.headers["location"]
+
 

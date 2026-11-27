@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% block title %}Assign Skills &middot; Hume Cement TPM Competency{% endblock %}
+
+{% macro state_pill(i) %}
+  {% if i.state == 'passed' %}<span class="status ok">{{ icon('check', 13) }} Passed{{ ' by exercise' if i.by_exercise }}</span>
+  {% elif i.overdue %}<span class="status gap">Overdue</span>
+  {% elif i.state == 'todo' %}<span class="status due">Doing exercise {{ i.exercises_done }}/{{ i.exercises|length }}</span>
+  {% else %}<span class="status partial">Waiting for your assessment</span>{% endif %}
+{% endmacro %}
+
+{% block hero %}
+<section class="hero">
+  <span class="eyebrow">{{ icon('clipboard', 14) }} Assign skills</span>
+  <h1>Set the skills your people must complete</h1>
+  <p>Choose a department, tick the people, tick the skills. Each person then sees them under <strong>My Skills</strong>.</p>
+</section>
+{% endblock %}
+
+{% block content %}
+{% if message %}<div class="alert success"><span>{{ icon('check', 16) }} {{ message }}</span></div>{% endif %}
+{% if error %}<div class="alert error"><span><strong>Error:</strong> {{ error }}</span></div>{% endif %}
+
+<div class="steps">
+  <!-- Step 1: department -->
+  <div class="card step-card" style="margin:0;">
+    <h3><b>1</b> Choose a department</h3>
+    <form method="get" action="/skills" style="margin:8px 0 0 36px;">
+      <select name="dept" onchange="this.form.submit()" aria-label="Department" style="min-width:260px;">
+        <option value="">Select a department</option>
+        {% for d in departments %}
+        <option value="{{ d }}" {{ 'selected' if d == dept }}>{{ d }}</option>
+        {% endfor %}
+      </select>
+      <noscript><button class="btn sec" type="submit">Show people</button></noscript>
+    </form>
+    {% if not departments %}<p class="hint" style="margin-left:36px;">No people are set up yet. Ask the administrator to add them in Plant Setup.</p>{% endif %}
+  </div>
+
+  <form method="post" action="/skills/assign" id="assign-form" class="steps">
+    <input type="hidden" name="dept" value="{{ dept }}">
+
+    <!-- Step 2: people -->
+    <div class="card step-card {{ 'off' if not dept }}" style="margin:0;">
+      <div class="toolbar" style="margin-bottom:4px;">
+        <h3 style="margin:0;"><b>2</b> Tick the people</h3>
+        {% if people %}
+        <label class="check"><input type="checkbox" id="all-people" onchange="tickAll('employee_ids', this.checked)"> <span>Select everyone ({{ people|length }})</span></label>
+        {% endif %}
+      </div>
+      {% if not dept %}
+      <p class="hint">Choose a department first.</p>
+      {% elif not people %}
+      <p class="hint">Nobody is set up in {{ dept }} yet.</p>
+      {% else %}
+      <div class="pick-list" style="margin-left:36px;">
+        {% for e in people %}
+        <label class="pick">
+          <input type="checkbox" name="employee_ids" value="{{ e.id }}" onchange="updateSummary()">
+          <span>{{ e.full_name }}
+            <small>{{ e.position_title }}{% if assigned_count[e.id] %} &middot; {{ assigned_count[e.id] }} skill{{ 's' if assigned_count[e.id] != 1 }} already assigned{% endif %}</small>
+          </span>
+        </label>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- Step 3: skills -->
+    <div class="card step-card {{ 'off' if not people }}" style="margin:0;">
+      <h3><b>3</b> Tick the skills they must complete</h3>
+      <p class="hint">A skill with an exercise is passed when the person completes it. A skill without one is assessed by you.</p>
+      <div style="margin-left:36px;">
+        {% for category, skills in categories.items() %}
+        <div class="skill-group">{{ category }}</div>
+        <div class="pick-list" style="max-height:none;">
+          {% for c in skills %}
+          <label class="pick">
+            <input type="checkbox" name="competency_ids" value="{{ c.id }}" onchange="updateSummary()" {{ 'disabled' if not people }}>
+            <span>{{ c.name }}
+              <small>{% if exercise_count.get(c.id) %}{{ exercise_count[c.id] }} exercise{{ 's' if exercise_count[c.id] != 1 }} ready{% else %}No exercise yet: you assess{% endif %}</small>
+            </span>
+          </label>
+          {% endfor %}
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- Step 4: due date and confirm -->
+    <div class="card step-card {{ 'off' if not people }}" style="margin:0;">
+      <h3><b>4</b> Set a due date and assign</h3>
+      <div style="margin:10px 0 0 36px; display:flex; gap:12px 16px; flex-wrap:wrap; align-items:flex-end;">
+        <label style="display:grid; gap:5px;">Complete by
+          <input type="date" name="due_date" value="{{ default_due }}" min="{{ today }}">
+        </label>
+        <button type="submit" class="btn" id="assign-btn" disabled style="opacity:.5;">{{ icon('check', 15) }} Assign skills</button>
+        <span class="hint" id="summary" style="margin:0 0 8px;">Tick at least one person and one skill.</span>
+      </div>
+    </div>
+  </form>
+</div>
+
+{% if dept %}
+<h2>Assigned in {{ dept }}</h2>
+{% if not rows %}
+<div class="card"><p class="hint" style="margin:0;">No skills have been assigned in this department yet.</p></div>
+{% else %}
+<div class="card">
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Person</th><th>Skill</th><th>Due</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+      {% for row in rows %}
+      {% for i in row['items'] %}
+      <tr>
+        <td>{% if loop.first %}<div class="person"><span><a href="/employee/{{ row.person.id }}">{{ row.person.full_name }}</a>
+            <small>{{ row.done }} of {{ row['items']|length }} passed</small></span></div>{% endif %}</td>
+        <td>{{ i.competency_name }}</td>
+        <td>{{ i.due.strftime('%d %b %Y') if i.due else '-' }}</td>
+        <td>{{ state_pill(i) }}</td>
+        <td>
+          <div class="btn-row" style="justify-content:flex-end;">
+            {% if i.state == 'assess' %}
+            <a class="btn sm" href="/assess/{{ row.person.id }}?focus={{ i.competency_id }}">Assess</a>
+            {% endif %}
+            <form method="post" action="/skills/remove" style="margin:0;"
+                  onsubmit="return confirm('Remove {{ i.competency_name }} from {{ row.person.full_name }}?');">
+              <input type="hidden" name="id" value="{{ i.id }}"><input type="hidden" name="dept" value="{{ dept }}">
+              <button type="submit" class="btn sec sm">Remove</button>
+            </form>
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+function tickAll(name, on) {
+  document.querySelectorAll('input[name="' + name + '"]').forEach(function (box) { box.checked = on; });
+  updateSummary();
+}
+function updateSummary() {
+  var people = document.querySelectorAll('input[name="employee_ids"]:checked').length;
+  var skills = document.querySelectorAll('input[name="competency_ids"]:checked').length;
+  var btn = document.getElementById('assign-btn');
+  var ready = people > 0 && skills > 0;
+  btn.disabled = !ready;
+  btn.style.opacity = ready ? 1 : .5;
+  document.getElementById('summary').textContent = ready
+    ? skills + (skills === 1 ? ' skill' : ' skills') + ' for ' + people + (people === 1 ? ' person' : ' people') + '.'
+    : 'Tick at least one person and one skill.';
+  var all = document.getElementById('all-people');
+  if (all) all.checked = people > 0 && people === document.querySelectorAll('input[name="employee_ids"]').length;
+}
+updateSummary();
+</script>
+{% endblock %}
