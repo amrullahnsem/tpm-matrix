@@ -16,6 +16,8 @@ services:
       - RELOAD=false
       - MIGRATE_ON_STARTUP=true
       - LOG_LEVEL=info
+      # Folder the site is published under, e.g. https://host/tpm-matrix/ (leave empty for none)
+      - BASE_PATH=/tpm-matrix
       - DB_ENGINE=mysql
       - MYSQL_HOST=db
       - MYSQL_PORT=3306

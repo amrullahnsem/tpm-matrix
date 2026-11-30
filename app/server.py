@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime as dt
 import os
 import platform
+import re
 from dataclasses import asdict
 from pathlib import Path
 
@@ -189,6 +190,46 @@ async def require_login(request: Request, call_next):
             request, "forbidden.html", {"session_user": user}, status_code=403,
         )
     return await call_next(request)
+
+
+# When the site is published under a folder (for example https://host/tpm-matrix/),
+# set BASE_PATH=/tpm-matrix. Inside the app every link stays "/tasks"; this is the one
+# place that adds the folder to redirects and to the links in each page.
+_base = os.getenv("BASE_PATH", "").strip().strip("/")
+BASE_PATH = f"/{_base}" if _base else ""
+_LINK_RE = re.compile(r"""((?:href|action|src)=["']|fetch\(['"])/(?!/)""")
+
+
+def _with_base(url: str) -> str:
+    if not BASE_PATH or not url.startswith("/") or url.startswith("//"):
+        return url
+    if url == BASE_PATH or url.startswith((BASE_PATH + "/", BASE_PATH + "?")):
+        return url
+    return BASE_PATH + url
+
+
+@app.middleware("http")
+async def serve_under_base_path(request: Request, call_next):
+    if not BASE_PATH:
+        return await call_next(request)
+    path = re.sub(r"/{2,}", "/", request.scope["path"])  # some proxies add extra slashes
+    request.scope["path"] = path
+    if path == BASE_PATH or path.startswith(BASE_PATH + "/"):  # the proxy kept the folder
+        request.scope["path"] = path[len(BASE_PATH):] or "/"
+        request.scope["raw_path"] = request.scope["path"].encode()
+    response = await call_next(request)
+    if "location" in response.headers:
+        response.headers["location"] = _with_base(response.headers["location"])
+    if not response.headers.get("content-type", "").startswith("text/html"):
+        return response
+    body = b"".join([chunk async for chunk in response.body_iterator])
+    html = _LINK_RE.sub(lambda m: m.group(1) + BASE_PATH + "/", body.decode("utf-8"))
+    headers = {k: v for k, v in response.headers.items() if k.lower() not in ("content-length", "set-cookie")}
+    new = HTMLResponse(html, status_code=response.status_code, headers=headers)
+    for key, value in response.raw_headers:
+        if key.lower() == b"set-cookie":
+            new.raw_headers.append((key, value))
+    return new
 
 
 # ---------------------------------------------------------------------------
